@@ -146,11 +146,23 @@ const AdminCustomerDetail = () => {
                 <span className="text-xs font-mono text-indigo-400 font-semibold">
                   Role: {customer.role}
                 </span>
+                {customer.section && (
+                  <span className="px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">
+                    Section {customer.section}
+                  </span>
+                )}
               </div>
             </div>
           </div>
 
           <div className="pt-4 border-t border-slate-800 space-y-2.5 text-xs">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Class Section / USN:</span>
+              <span className="font-mono font-bold text-indigo-300">
+                {customer.section ? `Sec ${customer.section}` : 'Unassigned'}
+                {customer.usn ? ` • ${customer.usn}` : ''}
+              </span>
+            </div>
             <div className="flex justify-between">
               <span className="text-slate-400">Credits Balance:</span>
               <span className="font-mono font-bold text-emerald-400">{customer.credits ?? 0}</span>
@@ -315,6 +327,8 @@ const AdminCustomerDetail = () => {
                 <option value="PAYMENT_COMPLETED" className="bg-slate-900">Payment Completed</option>
                 <option value="CREDITS_ADJUSTED" className="bg-slate-900">Credits Adjusted</option>
                 <option value="ACCOUNT_STATUS_CHANGED" className="bg-slate-900">Status Changed</option>
+                <option value="MCQ_QUIZ_SUBMITTED" className="bg-slate-900">MCQ Quiz Submitted</option>
+                <option value="SECTION_UPDATED" className="bg-slate-900">Section Updated</option>
               </select>
             </div>
           </div>

@@ -13,6 +13,7 @@ import {
   BsArrowRepeat,
   BsX,
   BsCheckCircle,
+  BsMortarboardFill,
 } from 'react-icons/bs'
 
 const AdminCustomers = () => {
@@ -22,12 +23,20 @@ const AdminCustomers = () => {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [sectionFilter, setSectionFilter] = useState('all')
   const [sortBy, setSortBy] = useState('createdAt')
   const [sortOrder, setSortOrder] = useState('desc')
 
   // Modals state
   const [statusModal, setStatusModal] = useState({ open: false, customer: null, reason: '' })
   const [creditsModal, setCreditsModal] = useState({ open: false, customer: null, amount: 50, reason: '' })
+  const [sectionModal, setSectionModal] = useState({
+    open: false,
+    customer: null,
+    section: '',
+    usn: '',
+    sectionLocked: false,
+  })
   const [actionLoading, setActionLoading] = useState(false)
   const [message, setMessage] = useState(null)
 
@@ -40,6 +49,7 @@ const AdminCustomers = () => {
           limit: pagination.limit,
           search,
           status,
+          section: sectionFilter,
           sortBy,
           sortOrder,
         },
@@ -57,7 +67,7 @@ const AdminCustomers = () => {
 
   useEffect(() => {
     fetchCustomers(1)
-  }, [status, sortBy, sortOrder])
+  }, [status, sectionFilter, sortBy, sortOrder])
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
@@ -100,6 +110,27 @@ const AdminCustomers = () => {
       }
     } catch (err) {
       setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to update credits' })
+    } finally {
+      setActionLoading(false)
+    }
+  }
+
+  const handleSectionUpdate = async () => {
+    if (!sectionModal.customer) return
+    setActionLoading(true)
+    try {
+      const res = await adminApi.patch(`/customers/${sectionModal.customer._id}/section`, {
+        section: sectionModal.section,
+        usn: sectionModal.usn,
+        sectionLocked: sectionModal.sectionLocked,
+      })
+      if (res.data.success) {
+        setMessage({ type: 'success', text: res.data.message })
+        setSectionModal({ open: false, customer: null, section: '', usn: '', sectionLocked: false })
+        fetchCustomers(pagination.page)
+      }
+    } catch (err) {
+      setMessage({ type: 'error', text: err.response?.data?.message || 'Failed to update section' })
     } finally {
       setActionLoading(false)
     }
@@ -155,6 +186,23 @@ const AdminCustomers = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Section Filter */}
+          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+            <BsMortarboardFill size={13} className="text-indigo-400" />
+            <select
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              className="bg-transparent text-slate-200 focus:outline-none font-medium cursor-pointer"
+            >
+              <option value="all" className="bg-slate-900">All Sections</option>
+              <option value="A" className="bg-slate-900">Section A</option>
+              <option value="B" className="bg-slate-900">Section B</option>
+              <option value="C" className="bg-slate-900">Section C</option>
+              <option value="D" className="bg-slate-900">Section D</option>
+              <option value="UNASSIGNED" className="bg-slate-900">Unassigned</option>
+            </select>
+          </div>
+
           {/* Status Filter */}
           <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
             <BsFilter size={14} className="text-slate-400" />
@@ -200,6 +248,7 @@ const AdminCustomers = () => {
             <thead>
               <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-5 font-semibold">Customer</th>
+                <th className="py-3.5 px-4 font-semibold">Section</th>
                 <th className="py-3.5 px-4 font-semibold">Status</th>
                 <th className="py-3.5 px-4 font-semibold">Credits</th>
                 <th className="py-3.5 px-4 font-semibold">Activities</th>
@@ -211,7 +260,7 @@ const AdminCustomers = () => {
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                     <p className="font-mono text-xs">Loading customers from MongoDB...</p>
                   </td>
@@ -231,6 +280,16 @@ const AdminCustomers = () => {
                           <div className="text-[11px] text-slate-400 font-mono">{c.email}</div>
                         </div>
                       </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      {c.section ? (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold">
+                          Sec {c.section}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-500 font-mono">Unassigned</span>
+                      )}
+                      {c.usn && <div className="text-[10px] text-slate-400 font-mono mt-0.5">{c.usn}</div>}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -265,6 +324,21 @@ const AdminCustomers = () => {
                           <BsEye size={14} />
                         </button>
                         <button
+                          onClick={() =>
+                            setSectionModal({
+                              open: true,
+                              customer: c,
+                              section: c.section || 'C',
+                              usn: c.usn || '',
+                              sectionLocked: Boolean(c.sectionLocked),
+                            })
+                          }
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-400 hover:text-indigo-300 transition"
+                          title="Assign Class Section & USN"
+                        >
+                          <BsMortarboardFill size={14} />
+                        </button>
+                        <button
                           onClick={() => setCreditsModal({ open: true, customer: c, amount: 50, reason: '' })}
                           className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 hover:text-amber-300 transition"
                           title="Adjust Credits"
@@ -288,7 +362,7 @@ const AdminCustomers = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-500 font-mono">
+                  <td colSpan={8} className="py-12 text-center text-slate-500 font-mono">
                     No customers found matching the search criteria.
                   </td>
                 </tr>
@@ -418,6 +492,87 @@ const AdminCustomers = () => {
                 className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
               >
                 {actionLoading ? 'Saving...' : 'Apply Credit Update'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Student Section Modal */}
+      {sectionModal.open && sectionModal.customer && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+            <h3 className="text-base font-bold text-white mb-2">Assign Class Section & USN</h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Student: <strong className="text-white">{sectionModal.customer.name}</strong> ({sectionModal.customer.email})
+            </p>
+            <div className="space-y-4 mb-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Class Section (e.g. C or D)
+                </label>
+                <input
+                  type="text"
+                  value={sectionModal.section}
+                  onChange={(e) => setSectionModal({ ...sectionModal, section: e.target.value.toUpperCase() })}
+                  placeholder="e.g. C"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <div className="flex gap-1.5 mt-2">
+                  {['A', 'B', 'C', 'D'].map((sec) => (
+                    <button
+                      type="button"
+                      key={sec}
+                      onClick={() => setSectionModal({ ...sectionModal, section: sec })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        sectionModal.section === sec
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Sec {sec}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  USN / Roll Number (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={sectionModal.usn}
+                  onChange={(e) => setSectionModal({ ...sectionModal, usn: e.target.value.toUpperCase() })}
+                  placeholder="e.g. 1PE22CS105"
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sectionModal.sectionLocked}
+                  onChange={(e) => setSectionModal({ ...sectionModal, sectionLocked: e.target.checked })}
+                  className="rounded accent-indigo-500 w-4 h-4"
+                />
+                Lock section (prevents student from switching to another section)
+              </label>
+            </div>
+            <div className="flex justify-end gap-2.5">
+              <button
+                onClick={() =>
+                  setSectionModal({ open: false, customer: null, section: '', usn: '', sectionLocked: false })
+                }
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSectionUpdate}
+                disabled={actionLoading}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+              >
+                {actionLoading ? 'Saving...' : 'Save Section'}
               </button>
             </div>
           </div>

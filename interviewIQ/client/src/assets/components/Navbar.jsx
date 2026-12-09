@@ -9,6 +9,7 @@ import {
   BsClockHistory,
   BsStopwatch,
   BsShieldLockFill,
+  BsMortarboardFill,
 } from 'react-icons/bs'
 import { FaUserAstronaut } from 'react-icons/fa'
 import { HiOutlineLogout, HiMenu, HiX } from 'react-icons/hi'
@@ -19,6 +20,7 @@ import AuthModel from './AuthModel'
 
 const NAV_ITEMS = [
   { name: 'Home', path: '/home', icon: BsHouseDoor },
+  { name: 'Class Quizzes', path: '/assessments', icon: BsMortarboardFill },
   { name: 'Pricing', path: '/pricing', icon: BsCoin, badge: 'Plans' },
   { name: 'History', path: '/history', icon: BsClockHistory },
   { name: 'Practice Timer', path: '/timer', icon: BsStopwatch },
@@ -52,7 +54,7 @@ function Navbar() {
   }
 
   const handleNavigation = (path) => {
-    if ((path === '/history' || path === '/timer') && !userData) {
+    if ((path === '/history' || path === '/timer' || path === '/assessments') && !userData) {
       setShowAuth(true)
       return
     }
@@ -205,6 +207,15 @@ function Navbar() {
                         className='w-full text-left text-sm px-3 py-2 rounded-lg hover:bg-gray-100 text-gray-700 flex items-center gap-2.5 transition'
                       >
                         <BsHouseDoor size={16} /> Home
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowUserPopup(false)
+                          navigate('/assessments')
+                        }}
+                        className='w-full text-left text-sm px-3 py-2 rounded-lg hover:bg-gray-100 text-gray-700 flex items-center gap-2.5 transition'
+                      >
+                        <BsMortarboardFill size={16} className='text-green-600' /> Class Quizzes
                       </button>
                       <button
                         onClick={() => {

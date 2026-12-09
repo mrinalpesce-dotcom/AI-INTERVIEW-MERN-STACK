@@ -27,7 +27,7 @@ const isAuth = async (req, res, next) => {
 
     // Verify user exists and is active
     const user = await User.findById(verifytoken.userId).select(
-      "name email role status credits"
+      "name email role status credits section usn sectionLocked"
     );
     if (!user) {
       return res.status(401).json({ message: "Unauthorized: User not found" });

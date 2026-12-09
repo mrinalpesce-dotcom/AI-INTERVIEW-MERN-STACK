@@ -13,10 +13,12 @@ import {
   BsX,
   BsRobot,
   BsCircleFill,
+  BsMortarboardFill,
 } from 'react-icons/bs'
 
 const NAV_LINKS = [
   { name: 'Overview', path: '/admin', exact: true, icon: BsGrid1X2Fill },
+  { name: 'Class MCQs', path: '/admin/mcq', icon: BsMortarboardFill },
   { name: 'Customers', path: '/admin/customers', icon: BsPeopleFill },
   { name: 'Activity Timeline', path: '/admin/activities', icon: BsClockHistory },
   { name: 'Analytics', path: '/admin/analytics', icon: BsBarChartFill },
@@ -36,6 +38,7 @@ const AdminLayout = () => {
 
   const getPageTitle = () => {
     if (location.pathname === '/admin' || location.pathname === '/admin/overview') return 'Dashboard Overview'
+    if (location.pathname === '/admin/mcq') return 'Staff Class MCQ Manager'
     if (location.pathname.startsWith('/admin/customers/')) return 'Customer Profile & Activity'
     if (location.pathname === '/admin/customers') return 'Customer Management'
     if (location.pathname === '/admin/activities') return 'Customer Activity Timeline'

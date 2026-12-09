@@ -39,6 +39,23 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 50,
     },
+    section: {
+      type: String,
+      default: "",
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
+    usn: {
+      type: String,
+      default: "",
+      trim: true,
+      uppercase: true,
+    },
+    sectionLocked: {
+      type: Boolean,
+      default: false,
+    },
     lastLogin: {
       type: Date,
       default: null,

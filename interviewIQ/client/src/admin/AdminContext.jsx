@@ -1,7 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import axios from 'axios'
 
-const serverUrl = import.meta.env.VITE_SERVER_URL || 'https://ai-interview-mern-stack-2.onrender.com'
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
+const serverUrl =
+  import.meta.env.VITE_SERVER_URL ||
+  (isLocalhost ? 'http://localhost:8000' : 'https://ai-interview-mern-stack-2.onrender.com')
 
 const AdminContext = createContext(null)
 

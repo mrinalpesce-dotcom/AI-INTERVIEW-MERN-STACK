@@ -7,6 +7,7 @@ import HistoryPage from './assets/pages/HistoryPage.jsx'
 import ReportPage from './assets/pages/ReportPage.jsx'
 import TimerPage from './assets/components/TimerPage.jsx'
 import Pricing from './assets/pages/Pricing.jsx'
+import AssessmentsPage from './assets/pages/AssessmentsPage.jsx'
 import { useDispatch } from 'react-redux'
 import { setUserData } from './redux/user.Slice.js'
 import axios from 'axios'
@@ -22,8 +23,15 @@ import AdminCustomerDetail from './admin/AdminCustomerDetail.jsx'
 import AdminActivities from './admin/AdminActivities.jsx'
 import AdminAnalytics from './admin/AdminAnalytics.jsx'
 import AdminAuditLogs from './admin/AdminAuditLogs.jsx'
+import AdminMcqManager from './admin/AdminMcqManager.jsx'
 
-export const serverUrl = import.meta.env.VITE_SERVER_URL || 'https://ai-interview-mern-stack-2.onrender.com'
+const isLocalhost =
+  typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+
+export const serverUrl =
+  import.meta.env.VITE_SERVER_URL ||
+  (isLocalhost ? 'http://localhost:8000' : 'https://ai-interview-mern-stack-2.onrender.com')
 
 // Automatically attach credentials and Authorization header to every request
 axios.interceptors.request.use((config) => {
@@ -62,6 +70,7 @@ function App() {
         <Route path='/report/:id' element={<ReportPage />} />
         <Route path='/timer' element={<TimerPage />} />
         <Route path='/pricing' element={<Pricing />} />
+        <Route path='/assessments' element={<AssessmentsPage />} />
 
         {/* Dedicated Admin Login */}
         <Route path='/admin/login' element={<AdminLogin />} />
@@ -71,6 +80,7 @@ function App() {
           <Route element={<AdminLayout />}>
             <Route index element={<AdminOverview />} />
             <Route path='overview' element={<AdminOverview />} />
+            <Route path='mcq' element={<AdminMcqManager />} />
             <Route path='customers' element={<AdminCustomers />} />
             <Route path='customers/:id' element={<AdminCustomerDetail />} />
             <Route path='activities' element={<AdminActivities />} />

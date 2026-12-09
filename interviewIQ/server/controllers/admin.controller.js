@@ -121,6 +121,7 @@ export const getCustomers = async (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 10));
     const search = req.query.search ? String(req.query.search).trim() : "";
     const status = req.query.status ? String(req.query.status).trim() : "all";
+    const section = req.query.section ? String(req.query.section).trim().toUpperCase() : "all";
     const sortBy = req.query.sortBy || "createdAt";
     const sortOrder = req.query.sortOrder === "asc" ? 1 : -1;
 
@@ -130,11 +131,17 @@ export const getCustomers = async (req, res) => {
       query.status = status;
     }
 
+    if (section && section !== "ALL") {
+      query.section = section === "UNASSIGNED" ? "" : section;
+    }
+
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: "i" } },
         { email: { $regex: search, $options: "i" } },
         { phone: { $regex: search, $options: "i" } },
+        { usn: { $regex: search, $options: "i" } },
+        { section: { $regex: search, $options: "i" } },
       ];
     }
 
@@ -632,5 +639,75 @@ export const getAuditLogs = async (req, res) => {
   } catch (error) {
     console.error("[Get Audit Logs Error]:", error);
     return res.status(500).json({ message: "Failed to fetch audit logs: " + error.message });
+  }
+};
+
+/**
+ * PATCH /api/admin/customers/:id/section
+ * Assign or update a student's class section, USN, and optional lock.
+ */
+export const updateCustomerSection = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const customer = await User.findById(id);
+    if (!customer) {
+      return res.status(404).json({ message: "Student/Customer not found." });
+    }
+
+    const oldSection = customer.section || "";
+    const newSection = String(req.body.section ?? "")
+      .trim()
+      .replace(/^section\s+/i, "")
+      .toUpperCase();
+
+    customer.section = newSection;
+    if (req.body.usn !== undefined) {
+      customer.usn = String(req.body.usn || "").trim().toUpperCase();
+    }
+    if (req.body.sectionLocked !== undefined) {
+      customer.sectionLocked = Boolean(req.body.sectionLocked);
+    }
+
+    await customer.save();
+
+    await recordAuditLog({
+      adminId: req.admin._id,
+      adminEmail: req.admin.email,
+      action: "STUDENT_SECTION_UPDATED",
+      targetId: customer._id,
+      targetType: "User",
+      details: {
+        studentEmail: customer.email,
+        oldSection,
+        newSection: customer.section,
+        usn: customer.usn,
+        sectionLocked: customer.sectionLocked,
+      },
+      req,
+    });
+
+    await recordActivity({
+      userId: customer._id,
+      userEmail: customer.email,
+      userName: customer.name,
+      activityType: "SECTION_UPDATED",
+      description: `Class section updated to ${customer.section || "Unassigned"} by staff`,
+      metadata: { oldSection, newSection: customer.section, sectionLocked: customer.sectionLocked },
+      req,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Student section updated to ${customer.section || "Unassigned"}.`,
+      customer: {
+        id: customer._id,
+        section: customer.section,
+        usn: customer.usn,
+        sectionLocked: customer.sectionLocked,
+      },
+    });
+  } catch (error) {
+    console.error("[Update Customer Section Error]:", error);
+    return res.status(500).json({ message: "Failed to update student section: " + error.message });
   }
 };

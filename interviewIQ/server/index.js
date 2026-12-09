@@ -12,6 +12,7 @@ import interviewRouter from "./routes/interview.route.js";
 import paymentRouter from "./routes/payment.route.js";
 import adminAuthRouter from "./routes/admin.auth.route.js";
 import adminRouter from "./routes/admin.route.js";
+import mcqRouter from "./routes/mcq.route.js";
 
 const app = express();
 
@@ -58,6 +59,7 @@ app.use("/api/auth", authrouter);
 app.use("/api/user", userRouter);
 app.use("/api/interview", interviewRouter);
 app.use("/api/payment", paymentRouter);
+app.use("/api/mcq", mcqRouter);
 
 // Secure Admin routes
 app.use("/api/admin/auth", adminAuthRouter);

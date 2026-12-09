@@ -82,6 +82,17 @@ function Home() {
              </motion.button>
 
              <motion.button
+             onClick={() => {
+               if (!userData) { setShowAuth(true); return }
+               navigate("/assessments")
+             }}
+             whileHover={{ opacity: 0.9, scale: 1.03 }}
+             whileTap={{ opacity: 1, scale: 0.98 }}
+             className='bg-green-600 text-white px-8 py-3 rounded-full hover:bg-green-700 transition shadow-md'>
+               Class MCQ Quizzes
+             </motion.button>
+
+             <motion.button
              onClick={() => navigate("/history")}
              whileHover={{ opacity: 0.9, scale: 1.03 }}
              whileTap={{ opacity: 1, scale: 0.98 }}

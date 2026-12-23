@@ -122,6 +122,7 @@ export const getCustomers = async (req, res) => {
     const search = req.query.search ? String(req.query.search).trim() : "";
     const status = req.query.status ? String(req.query.status).trim() : "all";
     const section = req.query.section ? String(req.query.section).trim().toUpperCase() : "all";
+    const semester = req.query.semester ? String(req.query.semester).trim().toUpperCase() : "all";
     const sortBy = req.query.sortBy || "createdAt";
     const sortOrder = req.query.sortOrder === "asc" ? 1 : -1;
 
@@ -135,6 +136,11 @@ export const getCustomers = async (req, res) => {
       query.section = section === "UNASSIGNED" ? "" : section;
     }
 
+    if (semester && semester !== "ALL") {
+      const m = semester.match(/(\d+)/);
+      query.semester = semester === "UNASSIGNED" ? "" : (m ? m[1] : semester);
+    }
+
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: "i" } },
@@ -142,6 +148,7 @@ export const getCustomers = async (req, res) => {
         { phone: { $regex: search, $options: "i" } },
         { usn: { $regex: search, $options: "i" } },
         { section: { $regex: search, $options: "i" } },
+        { semester: { $regex: search, $options: "i" } },
       ];
     }
 
@@ -655,10 +662,17 @@ export const updateCustomerSection = async (req, res) => {
     }
 
     const oldSection = customer.section || "";
+    const oldSemester = customer.semester || "";
     const newSection = String(req.body.section ?? "")
       .trim()
       .replace(/^section\s+/i, "")
       .toUpperCase();
+
+    if (req.body.semester !== undefined) {
+      const rawSem = String(req.body.semester ?? "").trim().toUpperCase();
+      const semMatch = rawSem.match(/(\d+)/);
+      customer.semester = semMatch ? semMatch[1] : rawSem;
+    }
 
     customer.section = newSection;
     if (req.body.usn !== undefined) {
@@ -678,6 +692,8 @@ export const updateCustomerSection = async (req, res) => {
       targetType: "User",
       details: {
         studentEmail: customer.email,
+        oldSemester,
+        newSemester: customer.semester,
         oldSection,
         newSection: customer.section,
         usn: customer.usn,
@@ -691,16 +707,23 @@ export const updateCustomerSection = async (req, res) => {
       userEmail: customer.email,
       userName: customer.name,
       activityType: "SECTION_UPDATED",
-      description: `Class section updated to ${customer.section || "Unassigned"} by staff`,
-      metadata: { oldSection, newSection: customer.section, sectionLocked: customer.sectionLocked },
+      description: `Class updated to Sem ${customer.semester || "—"}, Section ${customer.section || "Unassigned"} by staff`,
+      metadata: {
+        oldSemester,
+        newSemester: customer.semester,
+        oldSection,
+        newSection: customer.section,
+        sectionLocked: customer.sectionLocked,
+      },
       req,
     });
 
     return res.status(200).json({
       success: true,
-      message: `Student section updated to ${customer.section || "Unassigned"}.`,
+      message: `Student updated to Sem ${customer.semester || "—"} • Section ${customer.section || "Unassigned"}.`,
       customer: {
         id: customer._id,
+        semester: customer.semester,
         section: customer.section,
         usn: customer.usn,
         sectionLocked: customer.sectionLocked,

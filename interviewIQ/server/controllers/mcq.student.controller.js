@@ -8,11 +8,27 @@ const normalizeSection = (value) =>
     .replace(/^section\s+/i, "")
     .toUpperCase();
 
+const normalizeSemester = (value) => {
+  const s = String(value || "").trim().toUpperCase();
+  if (!s) return "";
+  if (s === "ALL") return "ALL";
+  const match = s.match(/(\d+)/);
+  return match ? match[1] : s;
+};
+
 const isSectionAuthorized = (quizSection, userSection) => {
   const qSec = normalizeSection(quizSection);
   const uSec = normalizeSection(userSection);
   if (!uSec) return false;
   return qSec === "ALL" || qSec === uSec;
+};
+
+const isSemesterAuthorized = (quizSemester, userSemester) => {
+  const qSem = normalizeSemester(quizSemester);
+  const uSem = normalizeSemester(userSemester);
+  if (!qSem || qSem === "ALL") return true;
+  if (!uSem) return false;
+  return qSem === uSem;
 };
 
 /**
@@ -22,12 +38,14 @@ const isSectionAuthorized = (quizSection, userSection) => {
 export const getStudentQuizzes = async (req, res) => {
   try {
     const userSection = normalizeSection(req.user.section);
+    const userSemester = normalizeSemester(req.user.semester) || "";
 
-    if (!userSection) {
+    if (!userSection || !userSemester) {
       return res.status(200).json({
         success: true,
         needsSection: true,
-        section: "",
+        semester: userSemester,
+        section: userSection,
         usn: req.user.usn || "",
         sectionLocked: Boolean(req.user.sectionLocked),
         quizzes: [],
@@ -37,6 +55,7 @@ export const getStudentQuizzes = async (req, res) => {
     const quizzes = await McqQuiz.find({
       isPublished: true,
       targetSection: { $in: [userSection, "ALL"] },
+      semester: { $in: [userSemester, "ALL", ""] },
     })
       .sort({ createdAt: -1 })
       .lean();
@@ -65,6 +84,8 @@ export const getStudentQuizzes = async (req, res) => {
       return {
         _id: quiz._id,
         title: quiz.title,
+        quizLabel: quiz.quizLabel || "Quiz",
+        semester: quiz.semester || userSemester,
         subject: quiz.subject,
         targetSection: quiz.targetSection,
         description: quiz.description,
@@ -92,6 +113,7 @@ export const getStudentQuizzes = async (req, res) => {
     return res.status(200).json({
       success: true,
       needsSection: false,
+      semester: userSemester,
       section: userSection,
       usn: req.user.usn || "",
       sectionLocked: Boolean(req.user.sectionLocked),
@@ -110,9 +132,10 @@ export const getStudentQuizzes = async (req, res) => {
 export const getStudentQuizById = async (req, res) => {
   try {
     const userSection = normalizeSection(req.user.section);
-    if (!userSection) {
+    const userSemester = normalizeSemester(req.user.semester);
+    if (!userSection || !userSemester) {
       return res.status(400).json({
-        message: "Please select your class section before starting a quiz.",
+        message: "Please select your semester and class section before starting a quiz.",
       });
     }
 
@@ -121,9 +144,12 @@ export const getStudentQuizById = async (req, res) => {
       return res.status(404).json({ message: "Quiz not found or not published yet." });
     }
 
-    if (!isSectionAuthorized(quiz.targetSection, userSection)) {
+    if (
+      !isSectionAuthorized(quiz.targetSection, userSection) ||
+      !isSemesterAuthorized(quiz.semester, userSemester)
+    ) {
       return res.status(403).json({
-        message: `Access denied: This quiz is assigned only to Section ${quiz.targetSection}.`,
+        message: `Access denied: This quiz is assigned only to Sem ${quiz.semester || "All"} • Section ${quiz.targetSection}.`,
       });
     }
 
@@ -155,6 +181,8 @@ export const getStudentQuizById = async (req, res) => {
       quiz: {
         _id: quiz._id,
         title: quiz.title,
+        quizLabel: quiz.quizLabel || "Quiz",
+        semester: quiz.semester || userSemester,
         subject: quiz.subject,
         targetSection: quiz.targetSection,
         description: quiz.description,
@@ -178,8 +206,9 @@ export const getStudentQuizById = async (req, res) => {
 export const submitStudentQuiz = async (req, res) => {
   try {
     const userSection = normalizeSection(req.user.section);
-    if (!userSection) {
-      return res.status(400).json({ message: "Please set your class section first." });
+    const userSemester = normalizeSemester(req.user.semester);
+    if (!userSection || !userSemester) {
+      return res.status(400).json({ message: "Please set your semester and class section first." });
     }
 
     const quiz = await McqQuiz.findById(req.params.id).lean();
@@ -187,9 +216,12 @@ export const submitStudentQuiz = async (req, res) => {
       return res.status(404).json({ message: "Quiz not found or unavailable." });
     }
 
-    if (!isSectionAuthorized(quiz.targetSection, userSection)) {
+    if (
+      !isSectionAuthorized(quiz.targetSection, userSection) ||
+      !isSemesterAuthorized(quiz.semester, userSemester)
+    ) {
       return res.status(403).json({
-        message: `Access denied: This quiz is only for Section ${quiz.targetSection}.`,
+        message: `Access denied: This quiz is only for Sem ${quiz.semester || "All"} • Section ${quiz.targetSection}.`,
       });
     }
 
@@ -257,8 +289,10 @@ export const submitStudentQuiz = async (req, res) => {
       studentName: req.user.name,
       studentEmail: req.user.email,
       studentUsn: req.user.usn || "",
+      semester: userSemester,
       section: userSection,
       subject: quiz.subject,
+      quizLabel: quiz.quizLabel || "Quiz",
       quizTitle: quiz.title,
       answers: gradedAnswers,
       score,
@@ -350,8 +384,10 @@ export const getStudentSubmissionReview = async (req, res) => {
       submission: {
         _id: submission._id,
         quizId: submission.quizId,
+        quizLabel: submission.quizLabel || "Quiz",
         quizTitle: submission.quizTitle,
         subject: submission.subject,
+        semester: submission.semester || "",
         section: submission.section,
         score: submission.score,
         totalMarks: submission.totalMarks,

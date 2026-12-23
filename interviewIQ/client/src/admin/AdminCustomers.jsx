@@ -23,6 +23,7 @@ const AdminCustomers = () => {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const [semesterFilter, setSemesterFilter] = useState('all')
   const [sectionFilter, setSectionFilter] = useState('all')
   const [sortBy, setSortBy] = useState('createdAt')
   const [sortOrder, setSortOrder] = useState('desc')
@@ -33,6 +34,7 @@ const AdminCustomers = () => {
   const [sectionModal, setSectionModal] = useState({
     open: false,
     customer: null,
+    semester: '5',
     section: '',
     usn: '',
     sectionLocked: false,
@@ -49,6 +51,7 @@ const AdminCustomers = () => {
           limit: pagination.limit,
           search,
           status,
+          semester: semesterFilter,
           section: sectionFilter,
           sortBy,
           sortOrder,
@@ -67,7 +70,7 @@ const AdminCustomers = () => {
 
   useEffect(() => {
     fetchCustomers(1)
-  }, [status, sectionFilter, sortBy, sortOrder])
+  }, [status, semesterFilter, sectionFilter, sortBy, sortOrder])
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
@@ -120,13 +123,14 @@ const AdminCustomers = () => {
     setActionLoading(true)
     try {
       const res = await adminApi.patch(`/customers/${sectionModal.customer._id}/section`, {
+        semester: sectionModal.semester,
         section: sectionModal.section,
         usn: sectionModal.usn,
         sectionLocked: sectionModal.sectionLocked,
       })
       if (res.data.success) {
         setMessage({ type: 'success', text: res.data.message })
-        setSectionModal({ open: false, customer: null, section: '', usn: '', sectionLocked: false })
+        setSectionModal({ open: false, customer: null, semester: '5', section: '', usn: '', sectionLocked: false })
         fetchCustomers(pagination.page)
       }
     } catch (err) {
@@ -186,6 +190,22 @@ const AdminCustomers = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Semester Filter */}
+          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
+            <span className="text-slate-400">Sem:</span>
+            <select
+              value={semesterFilter}
+              onChange={(e) => setSemesterFilter(e.target.value)}
+              className="bg-transparent text-slate-200 focus:outline-none font-medium cursor-pointer"
+            >
+              <option value="all" className="bg-slate-900">All Semesters</option>
+              {['1', '2', '3', '4', '5', '6', '7', '8'].map((s) => (
+                <option key={s} value={s} className="bg-slate-900">Sem {s}</option>
+              ))}
+              <option value="UNASSIGNED" className="bg-slate-900">Unassigned</option>
+            </select>
+          </div>
+
           {/* Section Filter */}
           <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs">
             <BsMortarboardFill size={13} className="text-indigo-400" />
@@ -282,10 +302,19 @@ const AdminCustomers = () => {
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      {c.section ? (
-                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold">
-                          Sec {c.section}
-                        </span>
+                      {c.section || c.semester ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          {c.semester && (
+                            <span className="px-2 py-0.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold">
+                              Sem {c.semester}
+                            </span>
+                          )}
+                          {c.section && (
+                            <span className="px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold">
+                              Sec {c.section}
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-[11px] text-slate-500 font-mono">Unassigned</span>
                       )}
@@ -328,6 +357,7 @@ const AdminCustomers = () => {
                             setSectionModal({
                               open: true,
                               customer: c,
+                              semester: c.semester || '5',
                               section: c.section || 'C',
                               usn: c.usn || '',
                               sectionLocked: Boolean(c.sectionLocked),
@@ -502,11 +532,32 @@ const AdminCustomers = () => {
       {sectionModal.open && sectionModal.customer && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl">
-            <h3 className="text-base font-bold text-white mb-2">Assign Class Section & USN</h3>
+            <h3 className="text-base font-bold text-white mb-2">Assign Semester, Section & USN</h3>
             <p className="text-xs text-slate-400 mb-4">
               Student: <strong className="text-white">{sectionModal.customer.name}</strong> ({sectionModal.customer.email})
             </p>
             <div className="space-y-4 mb-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  Semester (e.g. 5)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {['1', '2', '3', '4', '5', '6', '7', '8'].map((sem) => (
+                    <button
+                      type="button"
+                      key={sem}
+                      onClick={() => setSectionModal({ ...sectionModal, semester: sem })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        sectionModal.semester === sem
+                          ? 'bg-purple-600 text-white'
+                          : 'bg-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Sem {sem}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1.5">
                   Class Section (e.g. C or D)
@@ -560,7 +611,7 @@ const AdminCustomers = () => {
             <div className="flex justify-end gap-2.5">
               <button
                 onClick={() =>
-                  setSectionModal({ open: false, customer: null, section: '', usn: '', sectionLocked: false })
+                  setSectionModal({ open: false, customer: null, semester: '5', section: '', usn: '', sectionLocked: false })
                 }
                 disabled={actionLoading}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"

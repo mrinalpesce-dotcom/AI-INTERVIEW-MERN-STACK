@@ -22,6 +22,7 @@ import {
   duplicateQuizToSection,
   deleteMcqQuiz,
   getAdminSubmissions,
+  getAdminResultsMatrix,
 } from "../controllers/mcq.admin.controller.js";
 
 const adminRouter = express.Router();
@@ -50,5 +51,6 @@ adminRouter.delete("/mcq/quizzes/:id/questions/:questionId", deleteQuestionFromQ
 adminRouter.post("/mcq/quizzes/:id/duplicate", duplicateQuizToSection);
 adminRouter.delete("/mcq/quizzes/:id", deleteMcqQuiz);
 adminRouter.get("/mcq/submissions", getAdminSubmissions);
+adminRouter.get("/mcq/results-matrix", getAdminResultsMatrix);
 
 export default adminRouter;

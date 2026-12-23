@@ -18,6 +18,7 @@ import {
   BsTrophyFill,
 } from 'react-icons/bs'
 
+const COMMON_SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
 const COMMON_SECTIONS = ['A', 'B', 'C', 'D']
 
 function AssessmentsPage() {
@@ -31,11 +32,13 @@ function AssessmentsPage() {
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
-  // Student section & quizzes
+  // Student semester, section & quizzes
+  const [semester, setSemester] = useState('')
   const [section, setSection] = useState('')
   const [usn, setUsn] = useState('')
   const [sectionLocked, setSectionLocked] = useState(false)
   const [editingSection, setEditingSection] = useState(false)
+  const [semesterInput, setSemesterInput] = useState('5')
   const [sectionInput, setSectionInput] = useState('C')
   const [usnInput, setUsnInput] = useState('')
   const [quizzes, setQuizzes] = useState([])
@@ -56,9 +59,11 @@ function AssessmentsPage() {
     try {
       const res = await axios.get(`${serverUrl}/api/mcq/quizzes`)
       if (res.data.success) {
+        setSemester(res.data.semester || '')
         setSection(res.data.section || '')
         setUsn(res.data.usn || '')
         setSectionLocked(Boolean(res.data.sectionLocked))
+        setSemesterInput(res.data.semester || '5')
         setSectionInput(res.data.section || 'C')
         setUsnInput(res.data.usn || '')
         setQuizzes(res.data.quizzes || [])
@@ -96,14 +101,15 @@ function AssessmentsPage() {
 
   const handleSaveSection = async (e) => {
     e.preventDefault()
-    if (!sectionInput.trim()) {
-      setError('Please select or enter your class section (e.g. C or D).')
+    if (!sectionInput.trim() || !semesterInput.trim()) {
+      setError('Please select your semester and class section (e.g. Sem 5, Section C).')
       return
     }
     setError('')
     setSuccessMsg('')
     try {
       const res = await axios.patch(`${serverUrl}/api/user/section`, {
+        semester: semesterInput.trim().toUpperCase(),
         section: sectionInput.trim().toUpperCase(),
         usn: usnInput.trim().toUpperCase(),
       })
@@ -253,7 +259,7 @@ function AssessmentsPage() {
                     <div>
                       <p className="text-[11px] uppercase font-bold text-gray-400">Your Class</p>
                       <p className="text-lg font-bold text-gray-900">
-                        Section {section}
+                        {semester ? `Sem ${semester} • ` : ''}Section {section}
                         {usn ? (
                           <span className="ml-2 text-xs font-mono text-gray-500">({usn})</span>
                         ) : null}
@@ -293,7 +299,29 @@ function AssessmentsPage() {
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                        Semester *
+                      </label>
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {COMMON_SEMESTERS.map((sem) => (
+                          <button
+                            type="button"
+                            key={sem}
+                            onClick={() => setSemesterInput(sem)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              semesterInput === sem
+                                ? 'bg-black text-white border-black'
+                                : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                            }`}
+                          >
+                            Sem {sem}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                         Class Section *
@@ -385,14 +413,20 @@ function AssessmentsPage() {
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {quiz.quizLabel && (
+                              <span className="px-2.5 py-1 rounded-full bg-black text-white text-xs font-bold">
+                                {quiz.quizLabel}
+                              </span>
+                            )}
                             <span className="px-2.5 py-1 rounded-full bg-green-100 text-green-800 text-xs font-bold">
                               {quiz.subject}
                             </span>
                             <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-semibold">
+                              Sem {quiz.semester || semester} •{' '}
                               {quiz.targetSection === 'ALL'
-                                ? 'All Sections'
-                                : `Section ${quiz.targetSection}`}
+                                ? 'All Sec'
+                                : `Sec ${quiz.targetSection}`}
                             </span>
                           </div>
 

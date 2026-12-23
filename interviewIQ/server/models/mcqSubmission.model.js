@@ -48,6 +48,13 @@ const mcqSubmissionSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    semester: {
+      type: String,
+      default: "5",
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
     section: {
       type: String,
       required: true,
@@ -58,6 +65,11 @@ const mcqSubmissionSchema = new mongoose.Schema(
     subject: {
       type: String,
       required: true,
+      trim: true,
+    },
+    quizLabel: {
+      type: String,
+      default: "",
       trim: true,
     },
     quizTitle: {
@@ -100,7 +112,7 @@ const mcqSubmissionSchema = new mongoose.Schema(
 );
 
 mcqSubmissionSchema.index({ quizId: 1, userId: 1, createdAt: -1 });
-mcqSubmissionSchema.index({ section: 1, subject: 1, createdAt: -1 });
+mcqSubmissionSchema.index({ semester: 1, section: 1, subject: 1, createdAt: -1 });
 
 const McqSubmission = mongoose.model("McqSubmission", mcqSubmissionSchema);
 export default McqSubmission;

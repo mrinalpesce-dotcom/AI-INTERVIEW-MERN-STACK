@@ -157,8 +157,9 @@ const AdminCustomerDetail = () => {
 
           <div className="pt-4 border-t border-slate-800 space-y-2.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-slate-400">Class Section / USN:</span>
+              <span className="text-slate-400">Sem / Section / USN:</span>
               <span className="font-mono font-bold text-indigo-300">
+                {customer.semester ? `Sem ${customer.semester} • ` : ''}
                 {customer.section ? `Sec ${customer.section}` : 'Unassigned'}
                 {customer.usn ? ` • ${customer.usn}` : ''}
               </span>

@@ -7,11 +7,14 @@ import Activity from "../models/activity.model.js";
 
 const DEMO_QUIZZES = [
   {
+    key: "DevOps_C_1",
+    quizLabel: "Quiz 1",
+    semester: "5",
     title: "DevOps Unit 1: Git, CI/CD & Docker",
     subject: "DevOps",
     targetSection: "C",
     description:
-      "Section C assessment covering version control branching, CI/CD pipelines, and Docker fundamentals.",
+      "Section C Quiz 1 covering version control branching, CI/CD pipelines, and Docker fundamentals.",
     durationMinutes: 15,
     isPublished: true,
     allowRetake: true,
@@ -74,11 +77,74 @@ const DEMO_QUIZZES = [
     ],
   },
   {
+    key: "DevOps_C_2",
+    quizLabel: "Quiz 2",
+    semester: "5",
+    title: "DevOps Unit 2: Kubernetes & Monitoring",
+    subject: "DevOps",
+    targetSection: "C",
+    description:
+      "Section C Quiz 2 covering Kubernetes pods, deployments, Prometheus, and Grafana.",
+    durationMinutes: 15,
+    isPublished: true,
+    allowRetake: true,
+    questions: [
+      {
+        questionText: "Which Kubernetes object exposes a set of Pods as a network service?",
+        options: ["ConfigMap", "Service", "Volume", "Job"],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "A Kubernetes Service provides a stable IP/DNS name for a set of Pods.",
+      },
+      {
+        questionText: "What is Grafana commonly paired with in DevOps observability?",
+        options: ["Prometheus", "Git Bash", "Docker Hub", "Maven"],
+        correctOptionIndex: 0,
+        marks: 2,
+        explanation: "Grafana visualizes time-series metrics scraped by Prometheus.",
+      },
+      {
+        questionText: "Which command shows the logs of a Kubernetes pod named `web-pod`?",
+        options: [
+          "kubectl get web-pod",
+          "kubectl logs web-pod",
+          "kubectl describe logs web-pod",
+          "docker logs web-pod",
+        ],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "`kubectl logs <pod-name>` prints the container logs from that pod.",
+      },
+      {
+        questionText: "What does a Blue-Green deployment strategy provide?",
+        options: [
+          "Zero-downtime releases with quick rollback between two identical environments",
+          "Automatic database schema deletion",
+          "Single-server manual FTP uploads",
+          "Disabling load balancers",
+        ],
+        correctOptionIndex: 0,
+        marks: 2,
+        explanation: "Blue-Green maintains two production environments so traffic can switch instantly.",
+      },
+      {
+        questionText: "Which YAML field in a Kubernetes Deployment specifies the desired Pod count?",
+        options: ["containers", "replicas", "ports", "restartPolicy"],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "`spec.replicas` defines how many identical Pod instances to maintain.",
+      },
+    ],
+  },
+  {
+    key: "DevOps_D_1",
+    quizLabel: "Quiz 1",
+    semester: "5",
     title: "DevOps Unit 1: Containers, Jenkins & Kubernetes",
     subject: "DevOps",
     targetSection: "D",
     description:
-      "Section D assessment featuring a separate question set on Jenkins automation, Docker networking, and Kubernetes.",
+      "Section D Quiz 1 featuring a separate question set on Jenkins automation, Docker networking, and Kubernetes.",
     durationMinutes: 15,
     isPublished: true,
     allowRetake: true,
@@ -136,6 +202,74 @@ const DEMO_QUIZZES = [
     ],
   },
   {
+    key: "DevOps_D_2",
+    quizLabel: "Quiz 2",
+    semester: "5",
+    title: "DevOps Unit 2: Terraform, Helm & Observability",
+    subject: "DevOps",
+    targetSection: "D",
+    description:
+      "Section D Quiz 2 covering Terraform state, Helm charts, and log aggregation.",
+    durationMinutes: 15,
+    isPublished: true,
+    allowRetake: true,
+    questions: [
+      {
+        questionText: "Which Terraform command previews infrastructure changes before applying them?",
+        options: ["terraform init", "terraform plan", "terraform destroy", "terraform fmt"],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "`terraform plan` creates an execution plan showing what will be created, changed, or destroyed.",
+      },
+      {
+        questionText: "What is Helm in the Kubernetes ecosystem?",
+        options: [
+          "A package manager for Kubernetes applications using Charts",
+          "A Linux kernel firewall",
+          "A container image registry",
+          "A Git hosting platform",
+        ],
+        correctOptionIndex: 0,
+        marks: 2,
+        explanation: "Helm packages Kubernetes manifests into versioned Charts for easy deployment.",
+      },
+      {
+        questionText: "In a Canary deployment, how is the new version rolled out?",
+        options: [
+          "To 100% of users immediately",
+          "Gradually to a small subset of users before full rollout",
+          "Only on developer laptops",
+          "By shutting down all servers for 1 hour",
+        ],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "Canary releases route a small percentage of traffic to the new version first to catch issues safely.",
+      },
+      {
+        questionText: "Which tool is commonly used with Elasticsearch and Kibana for log analytics?",
+        options: ["Logstash", "Nginx", "Webpack", "Redis"],
+        correctOptionIndex: 0,
+        marks: 2,
+        explanation: "The ELK stack stands for Elasticsearch, Logstash, and Kibana.",
+      },
+      {
+        questionText: "What does `docker-compose up -d` do?",
+        options: [
+          "Deletes all images",
+          "Starts services defined in docker-compose.yml in detached background mode",
+          "Updates the Docker daemon",
+          "Runs unit tests inside Jenkins",
+        ],
+        correctOptionIndex: 1,
+        marks: 2,
+        explanation: "`-d` runs the containers in detached mode in the background.",
+      },
+    ],
+  },
+  {
+    key: "Cloud_C_1",
+    quizLabel: "Quiz 1",
+    semester: "5",
     title: "Cloud Computing: Virtualization & AWS Basics",
     subject: "Cloud Computing",
     targetSection: "C",
@@ -182,6 +316,9 @@ const DEMO_QUIZZES = [
     ],
   },
   {
+    key: "DevOps_ALL_Draft",
+    quizLabel: "Quiz 3",
+    semester: "5",
     title: "DevOps Mid-Term Practice Set (Upcoming)",
     subject: "DevOps",
     targetSection: "ALL",
@@ -223,24 +360,28 @@ const DEMO_STUDENTS = [
   {
     name: "Aarav Sharma",
     email: "aarav.c@pesce.demo.edu",
+    semester: "5",
     section: "C",
     usn: "4PS22CS012",
   },
   {
     name: "Diya Nair",
     email: "diya.c@pesce.demo.edu",
+    semester: "5",
     section: "C",
     usn: "4PS22CS028",
   },
   {
     name: "Rohan Verma",
     email: "rohan.d@pesce.demo.edu",
+    semester: "5",
     section: "D",
     usn: "4PS22CS065",
   },
   {
     name: "Sneha Kulkarni",
     email: "sneha.d@pesce.demo.edu",
+    semester: "5",
     section: "D",
     usn: "4PS22CS084",
   },
@@ -265,7 +406,7 @@ const seedDemoData = async () => {
       process.exit(1);
     }
 
-    // 1. Ensure demo students exist in Section C and Section D
+    // 1. Ensure demo students exist with semester, section, and USN
     const seededStudents = [];
     for (const s of DEMO_STUDENTS) {
       let student = await User.findOne({ email: s.email });
@@ -275,6 +416,7 @@ const seedDemoData = async () => {
           email: s.email,
           role: "user",
           status: "active",
+          semester: s.semester,
           section: s.section,
           usn: s.usn,
           sectionLocked: false,
@@ -283,85 +425,146 @@ const seedDemoData = async () => {
           lastLogin: new Date(),
           lastActivity: new Date(),
         });
-        console.log(`Created demo student: ${student.name} (Section ${student.section})`);
-      } else if (!student.section) {
-        student.section = s.section;
-        student.usn = student.usn || s.usn;
-        await student.save();
+        console.log(`Created demo student: ${student.name} (Sem ${student.semester} Sec ${student.section})`);
+      } else {
+        let changed = false;
+        if (!student.semester) {
+          student.semester = s.semester;
+          changed = true;
+        }
+        if (!student.section) {
+          student.section = s.section;
+          changed = true;
+        }
+        if (!student.usn) {
+          student.usn = s.usn;
+          changed = true;
+        }
+        if (changed) await student.save();
       }
       seededStudents.push(student);
     }
 
-    // Also assign default sections to existing real student accounts that don't have one yet
-    // (leaving sectionLocked: false so presenter can switch between C and D anytime during demo)
-    const unassignedUsers = await User.find({
+    // Backfill semester & section for any existing real student users missing them
+    const usersNeedingClass = await User.find({
       role: "user",
-      $or: [{ section: { $exists: false } }, { section: "" }],
+      $or: [
+        { semester: { $exists: false } },
+        { semester: "" },
+        { section: { $exists: false } },
+        { section: "" },
+      ],
     });
-    for (let i = 0; i < unassignedUsers.length; i++) {
-      const u = unassignedUsers[i];
-      u.section = i % 2 === 0 ? "C" : "D";
+    for (let i = 0; i < usersNeedingClass.length; i++) {
+      const u = usersNeedingClass[i];
+      if (!u.semester) u.semester = "5";
+      if (!u.section) u.section = i % 2 === 0 ? "C" : "D";
       u.sectionLocked = false;
       await u.save();
-      console.log(`Assigned ${u.email} -> Section ${u.section}`);
+      console.log(`Updated ${u.email} -> Sem ${u.semester} • Section ${u.section}`);
     }
 
-    // 2. Seed Demo Quizzes idempotently
+    // 2. Seed Demo Quizzes idempotently & backfill semester/quizLabel on existing ones
     const createdQuizzes = {};
     for (const qData of DEMO_QUIZZES) {
+      const { key, ...quizFields } = qData;
       let quiz = await McqQuiz.findOne({
-        title: qData.title,
-        targetSection: qData.targetSection,
+        title: quizFields.title,
+        targetSection: quizFields.targetSection,
       });
 
       if (!quiz) {
         quiz = await McqQuiz.create({
-          ...qData,
+          ...quizFields,
           createdBy: admin._id,
           createdByName: admin.name || "Prof. Staff",
         });
         console.log(
-          `Created quiz: "${quiz.title}" [${quiz.subject} | Section ${quiz.targetSection}]`
+          `Created ${quiz.quizLabel}: "${quiz.title}" [Sem ${quiz.semester} | Sec ${quiz.targetSection} | ${quiz.subject}]`
         );
       } else {
-        console.log(
-          `Quiz already exists: "${quiz.title}" [Section ${quiz.targetSection}]`
-        );
+        let updated = false;
+        if (!quiz.semester) {
+          quiz.semester = quizFields.semester;
+          updated = true;
+        }
+        if (!quiz.quizLabel || quiz.quizLabel !== quizFields.quizLabel) {
+          quiz.quizLabel = quizFields.quizLabel;
+          updated = true;
+        }
+        if (updated) await quiz.save();
       }
-      createdQuizzes[`${quiz.subject}_${quiz.targetSection}`] = quiz;
+      createdQuizzes[key] = quiz;
     }
 
-    // 3. Seed realistic submissions for demo students (so Admin Results tab has data right away)
+    // Backfill semester & quizLabel on any older submissions
+    const allSubs = await McqSubmission.find({
+      $or: [{ semester: { $exists: false } }, { semester: "" }, { quizLabel: { $exists: false } }, { quizLabel: "" }],
+    });
+    for (const sub of allSubs) {
+      const q = await McqQuiz.findById(sub.quizId).select("semester quizLabel").lean();
+      sub.semester = sub.semester || q?.semester || "5";
+      sub.quizLabel = sub.quizLabel || q?.quizLabel || "Quiz 1";
+      await sub.save();
+    }
+
+    // 3. Seed realistic submissions for Quiz 1 & Quiz 2 so Marksheet Matrix shows Quiz 1 and Quiz 2 columns populated!
     const submissionSpecs = [
+      // Section C — DevOps Quiz 1 & Quiz 2
       {
         student: seededStudents[0], // Aarav (Sec C)
-        quiz: createdQuizzes["DevOps_C"],
-        wrongIndexes: [3], // 4/5 = 80%
+        quiz: createdQuizzes["DevOps_C_1"],
+        wrongIndexes: [3], // 8/10 (80%)
         timeTakenSeconds: 245,
       },
       {
+        student: seededStudents[0], // Aarav (Sec C)
+        quiz: createdQuizzes["DevOps_C_2"],
+        wrongIndexes: [], // 10/10 (100%)
+        timeTakenSeconds: 210,
+      },
+      {
         student: seededStudents[1], // Diya (Sec C)
-        quiz: createdQuizzes["DevOps_C"],
-        wrongIndexes: [], // 5/5 = 100%
+        quiz: createdQuizzes["DevOps_C_1"],
+        wrongIndexes: [], // 10/10 (100%)
         timeTakenSeconds: 198,
       },
       {
-        student: seededStudents[0], // Aarav (Sec C)
-        quiz: createdQuizzes["Cloud Computing_C"],
-        wrongIndexes: [1], // 3/4 = 75%
-        timeTakenSeconds: 152,
+        student: seededStudents[1], // Diya (Sec C)
+        quiz: createdQuizzes["DevOps_C_2"],
+        wrongIndexes: [2], // 8/10 (80%)
+        timeTakenSeconds: 230,
       },
       {
+        student: seededStudents[0], // Aarav (Sec C)
+        quiz: createdQuizzes["Cloud_C_1"],
+        wrongIndexes: [1], // 3/4 (75%)
+        timeTakenSeconds: 152,
+      },
+      // Section D — DevOps Quiz 1 & Quiz 2
+      {
         student: seededStudents[2], // Rohan (Sec D)
-        quiz: createdQuizzes["DevOps_D"],
-        wrongIndexes: [0, 4], // 3/5 = 60%
+        quiz: createdQuizzes["DevOps_D_1"],
+        wrongIndexes: [0, 4], // 6/10 (60%)
         timeTakenSeconds: 310,
       },
       {
+        student: seededStudents[2], // Rohan (Sec D)
+        quiz: createdQuizzes["DevOps_D_2"],
+        wrongIndexes: [1], // 8/10 (80%)
+        timeTakenSeconds: 265,
+      },
+      {
         student: seededStudents[3], // Sneha (Sec D)
-        quiz: createdQuizzes["DevOps_D"],
-        wrongIndexes: [2], // 4/5 = 80%
+        quiz: createdQuizzes["DevOps_D_1"],
+        wrongIndexes: [2], // 8/10 (80%)
         timeTakenSeconds: 224,
+      },
+      {
+        student: seededStudents[3], // Sneha (Sec D)
+        quiz: createdQuizzes["DevOps_D_2"],
+        wrongIndexes: [], // 10/10 (100%)
+        timeTakenSeconds: 190,
       },
     ];
 
@@ -405,8 +608,10 @@ const seedDemoData = async () => {
         studentName: spec.student.name,
         studentEmail: spec.student.email,
         studentUsn: spec.student.usn || "",
+        semester: spec.quiz.semester || "5",
         section: spec.student.section,
         subject: spec.quiz.subject,
+        quizLabel: spec.quiz.quizLabel || "Quiz 1",
         quizTitle: spec.quiz.title,
         answers,
         score,
@@ -422,10 +627,12 @@ const seedDemoData = async () => {
         userEmail: spec.student.email,
         userName: spec.student.name,
         activityType: "MCQ_QUIZ_SUBMITTED",
-        description: `Submitted ${spec.quiz.subject} quiz "${spec.quiz.title}" (Section ${spec.student.section}) — ${score}/${totalMarks} (${percentage}%)`,
+        description: `Submitted ${spec.quiz.subject} ${spec.quiz.quizLabel} "${spec.quiz.title}" (Sem ${spec.quiz.semester} • Sec ${spec.student.section}) — ${score}/${totalMarks} (${percentage}%)`,
         resourceId: String(sub._id),
         metadata: {
           quizId: String(spec.quiz._id),
+          quizLabel: spec.quiz.quizLabel,
+          semester: spec.quiz.semester,
           subject: spec.quiz.subject,
           section: spec.student.section,
           score,
@@ -435,11 +642,11 @@ const seedDemoData = async () => {
       });
 
       console.log(
-        `Seeded submission: ${spec.student.name} (Sec ${spec.student.section}) -> ${score}/${totalMarks} (${percentage}%)`
+        `Seeded ${spec.quiz.quizLabel} submission: ${spec.student.name} (Sem ${spec.quiz.semester} Sec ${spec.student.section}) -> ${score}/${totalMarks}`
       );
     }
 
-    console.log("\nDemo presentation data seeded successfully!");
+    console.log("\nDemo presentation data updated with Semester, Quiz 1 & Quiz 2!");
     await mongoose.disconnect();
     process.exit(0);
   } catch (err) {

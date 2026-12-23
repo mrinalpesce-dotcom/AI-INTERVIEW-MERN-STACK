@@ -18,8 +18,11 @@ import {
   BsArrowRepeat,
   BsListCheck,
   BsTrophy,
+  BsTable,
+  BsCardList,
 } from 'react-icons/bs'
 
+const QUICK_SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
 const QUICK_SECTIONS = ['A', 'B', 'C', 'D', 'ALL']
 const QUICK_SUBJECTS = [
   'DevOps',
@@ -29,6 +32,7 @@ const QUICK_SUBJECTS = [
   'Operating Systems',
   'Software Engineering',
 ]
+const QUICK_QUIZ_LABELS = ['Quiz 1', 'Quiz 2', 'Quiz 3', 'Quiz 4']
 
 const createEmptyQuestion = () => ({
   questionText: '',
@@ -40,6 +44,8 @@ const createEmptyQuestion = () => ({
 
 const createEmptyQuizForm = () => ({
   title: '',
+  quizLabel: 'Quiz 1',
+  semester: '5',
   subject: 'DevOps',
   targetSection: 'C',
   description: '',
@@ -50,18 +56,29 @@ const createEmptyQuizForm = () => ({
 })
 
 const AdminMcqManager = () => {
-  const [activeTab, setActiveTab] = useState('quizzes') // 'quizzes' | 'submissions'
+  const [activeTab, setActiveTab] = useState('quizzes') // 'quizzes' | 'results'
+  const [resultViewMode, setResultViewMode] = useState('matrix') // 'matrix' | 'logs'
+
   const [quizzes, setQuizzes] = useState([])
   const [submissions, setSubmissions] = useState([])
   const [submissionSummary, setSubmissionSummary] = useState({ totalSubmissions: 0, avgPercentage: 0 })
-  const [availableFilters, setAvailableFilters] = useState({ subjects: [], sections: [] })
 
-  // Filters
+  // Marksheet matrix state: Student Name | USN | Quiz 1 | Quiz 2 ...
+  const [matrixColumns, setMatrixColumns] = useState([])
+  const [matrixRows, setMatrixRows] = useState([])
+
+  const [availableFilters, setAvailableFilters] = useState({
+    semesters: ['5'],
+    subjects: [],
+    sections: [],
+  })
+
+  // Categorization Filters: Semester -> Section -> Subject
+  const [semesterFilter, setSemesterFilter] = useState('5')
   const [sectionFilter, setSectionFilter] = useState('ALL_SECTIONS')
   const [subjectFilter, setSubjectFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
-  const [subQuizFilter, setSubQuizFilter] = useState('all')
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -76,7 +93,9 @@ const AdminMcqManager = () => {
   const [dupModal, setDupModal] = useState({
     open: false,
     quiz: null,
+    semester: '5',
     targetSection: 'D',
+    quizLabel: 'Quiz 1',
     title: '',
     copyQuestions: false,
   })
@@ -94,6 +113,7 @@ const AdminMcqManager = () => {
     try {
       const res = await adminApi.get('/mcq/quizzes', {
         params: {
+          semester: semesterFilter,
           section: sectionFilter,
           subject: subjectFilter,
           status: statusFilter,
@@ -102,7 +122,9 @@ const AdminMcqManager = () => {
       })
       if (res.data.success) {
         setQuizzes(res.data.quizzes || [])
-        setAvailableFilters(res.data.filters || { subjects: [], sections: [] })
+        setAvailableFilters(
+          res.data.filters || { semesters: ['5'], subjects: [], sections: [] }
+        )
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to load MCQ quizzes')
@@ -111,23 +133,40 @@ const AdminMcqManager = () => {
     }
   }
 
-  const fetchSubmissions = async () => {
+  const fetchResultsData = async () => {
     setLoading(true)
     try {
-      const res = await adminApi.get('/mcq/submissions', {
-        params: {
-          section: sectionFilter,
-          subject: subjectFilter,
-          quizId: subQuizFilter,
-          search,
-        },
-      })
-      if (res.data.success) {
-        setSubmissions(res.data.submissions || [])
-        setSubmissionSummary(res.data.summary || { totalSubmissions: 0, avgPercentage: 0 })
+      const [matrixRes, subsRes] = await Promise.all([
+        adminApi.get('/mcq/results-matrix', {
+          params: {
+            semester: semesterFilter,
+            section: sectionFilter,
+            subject: subjectFilter,
+            search,
+          },
+        }),
+        adminApi.get('/mcq/submissions', {
+          params: {
+            semester: semesterFilter,
+            section: sectionFilter,
+            subject: subjectFilter,
+            search,
+          },
+        }),
+      ])
+
+      if (matrixRes.data.success) {
+        setMatrixColumns(matrixRes.data.quizColumns || [])
+        setMatrixRows(matrixRes.data.rows || [])
+      }
+      if (subsRes.data.success) {
+        setSubmissions(subsRes.data.submissions || [])
+        setSubmissionSummary(
+          subsRes.data.summary || { totalSubmissions: 0, avgPercentage: 0 }
+        )
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Failed to load submissions')
+      showToast('error', err.response?.data?.message || 'Failed to load student results')
     } finally {
       setLoading(false)
     }
@@ -137,21 +176,24 @@ const AdminMcqManager = () => {
     if (activeTab === 'quizzes') {
       fetchQuizzes()
     } else {
-      fetchSubmissions()
+      fetchResultsData()
     }
-  }, [activeTab, sectionFilter, subjectFilter, statusFilter, subQuizFilter])
+  }, [activeTab, semesterFilter, sectionFilter, subjectFilter, statusFilter])
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
     if (activeTab === 'quizzes') fetchQuizzes()
-    else fetchSubmissions()
+    else fetchResultsData()
   }
 
-  const openCreateModal = (presetSection = 'C') => {
+  const openCreateModal = (presetSection = 'C', presetLabel = 'Quiz 1') => {
     setEditingQuizId(null)
     setForm({
       ...createEmptyQuizForm(),
+      semester: semesterFilter === 'ALL_SEMESTERS' ? '5' : semesterFilter,
       targetSection: presetSection === 'ALL_SECTIONS' ? 'C' : presetSection,
+      subject: subjectFilter === 'all' ? 'DevOps' : subjectFilter,
+      quizLabel: presetLabel,
     })
     setEditorOpen(true)
   }
@@ -164,6 +206,8 @@ const AdminMcqManager = () => {
         setEditingQuizId(q._id)
         setForm({
           title: q.title || '',
+          quizLabel: q.quizLabel || 'Quiz 1',
+          semester: q.semester || '5',
           subject: q.subject || 'DevOps',
           targetSection: q.targetSection || 'C',
           description: q.description || '',
@@ -229,12 +273,11 @@ const AdminMcqManager = () => {
 
   const handleSaveQuiz = async (e) => {
     e.preventDefault()
-    if (!form.title.trim() || !form.subject.trim() || !form.targetSection.trim()) {
-      showToast('error', 'Please fill in Quiz Title, Subject, and Target Section.')
+    if (!form.title.trim() || !form.subject.trim() || !form.targetSection.trim() || !form.semester.trim()) {
+      showToast('error', 'Please fill in Semester, Section, Subject, and Quiz Title.')
       return
     }
 
-    // Validate questions client-side for immediate feedback
     for (let i = 0; i < form.questions.length; i++) {
       const q = form.questions[i]
       if (!q.questionText.trim()) {
@@ -254,9 +297,10 @@ const AdminMcqManager = () => {
 
     const payload = {
       ...form,
+      semester: form.semester.trim().toUpperCase(),
       targetSection: form.targetSection.trim().toUpperCase(),
+      quizLabel: form.quizLabel.trim() || 'Quiz 1',
       questions: form.questions.map((q) => {
-        // Keep indices aligned by mapping valid options and remapping correctOptionIndex
         const indexed = q.options
           .map((opt, idx) => ({ text: opt.trim(), wasCorrect: idx === q.correctOptionIndex }))
           .filter((item) => item.text.length > 0)
@@ -317,7 +361,7 @@ const AdminMcqManager = () => {
   }
 
   const handleDeleteQuiz = async (quiz) => {
-    if (!window.confirm(`Delete "${quiz.title}" (Section ${quiz.targetSection}) and all its student submissions?`)) {
+    if (!window.confirm(`Delete "${quiz.title}" (Sem ${quiz.semester || 5} • Section ${quiz.targetSection}) and all its submissions?`)) {
       return
     }
     try {
@@ -337,13 +381,23 @@ const AdminMcqManager = () => {
     setSaving(true)
     try {
       const res = await adminApi.post(`/mcq/quizzes/${dupModal.quiz._id}/duplicate`, {
+        semester: dupModal.semester.trim().toUpperCase(),
         targetSection: dupModal.targetSection.trim().toUpperCase(),
+        quizLabel: dupModal.quizLabel.trim() || 'Quiz 1',
         title: dupModal.title.trim() || undefined,
         copyQuestions: dupModal.copyQuestions,
       })
       if (res.data.success) {
         showToast('success', res.data.message)
-        setDupModal({ open: false, quiz: null, targetSection: 'D', title: '', copyQuestions: false })
+        setDupModal({
+          open: false,
+          quiz: null,
+          semester: '5',
+          targetSection: 'D',
+          quizLabel: 'Quiz 1',
+          title: '',
+          copyQuestions: false,
+        })
         fetchQuizzes()
       }
     } catch (err) {
@@ -353,32 +407,60 @@ const AdminMcqManager = () => {
     }
   }
 
-  const handleExportCsv = () => {
-    if (submissions.length === 0) return
-    const headers = ['Student Name', 'USN', 'Email', 'Section', 'Subject', 'Quiz', 'Score', 'Total Marks', 'Percentage', 'Submitted At']
-    const rows = submissions.map((s) => [
-      `"${(s.studentName || '').replace(/"/g, '""')}"`,
-      `"${(s.studentUsn || '').replace(/"/g, '""')}"`,
-      `"${(s.studentEmail || '').replace(/"/g, '""')}"`,
-      s.section,
-      `"${(s.subject || '').replace(/"/g, '""')}"`,
-      `"${(s.quizTitle || '').replace(/"/g, '""')}"`,
-      s.score,
-      s.totalMarks,
-      `${s.percentage}%`,
-      new Date(s.createdAt).toLocaleString(),
-    ])
+  const handleExportMarksheetCsv = () => {
+    if (matrixRows.length === 0) return
+    const quizHeaders = matrixColumns.map(
+      (col) => `"${col.label} (${col.subject} - Sec ${col.targetSection}) [${col.totalMarks}]"`
+    )
+    const headers = [
+      'Student Name',
+      'USN',
+      'Semester',
+      'Section',
+      ...quizHeaders,
+      'Total Scored',
+      'Total Max',
+      'Overall %',
+    ]
+
+    const rows = matrixRows.map((r) => {
+      const quizCells = matrixColumns.map((col) => {
+        const cell = r.scores[String(col._id)]
+        return cell ? `${cell.score}/${cell.totalMarks}` : 'Not Attempted'
+      })
+      return [
+        `"${(r.studentName || '').replace(/"/g, '""')}"`,
+        `"${(r.usn || '-').replace(/"/g, '""')}"`,
+        `"Sem ${r.semester || '-'}"`,
+        `"Sec ${r.section || '-'}"`,
+        ...quizCells,
+        r.totalScored,
+        r.totalMaxMarks,
+        `${r.overallPercentage}%`,
+      ]
+    })
+
     const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `mcq-results-${sectionFilter.toLowerCase()}.csv`
+    link.download = `marksheet-sem${semesterFilter}-sec${sectionFilter}-${subjectFilter}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }
 
-  const sectionOptions = Array.from(new Set(['A', 'B', 'C', 'D', 'ALL', ...availableFilters.sections]))
+  const semesterOptions = Array.from(
+    new Set([...QUICK_SEMESTERS, ...(availableFilters.semesters || [])])
+  ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+
+  const sectionOptions = Array.from(
+    new Set(['A', 'B', 'C', 'D', 'ALL', ...(availableFilters.sections || [])])
+  )
+
+  const subjectOptions = Array.from(
+    new Set([...QUICK_SUBJECTS, ...(availableFilters.subjects || [])])
+  )
 
   return (
     <div className="space-y-6">
@@ -386,22 +468,24 @@ const AdminMcqManager = () => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <BsMortarboardFill className="text-indigo-400" /> Staff MCQ & Class Assessments
+            <BsMortarboardFill className="text-indigo-400" /> Staff Categorized MCQ & Results Console
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Create subject-wise MCQ quizzes (e.g. DevOps) targeted to specific class sections like Section C or Section D.
+            Organize quizzes by <strong className="text-slate-200">Semester</strong>,{' '}
+            <strong className="text-slate-200">Section</strong>, and{' '}
+            <strong className="text-slate-200">Subject</strong> — create Quiz 1 / Quiz 2 and view the consolidated Student Marksheet.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
-            onClick={() => openCreateModal('C')}
+            onClick={() => openCreateModal('C', 'Quiz 1')}
             className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition cursor-pointer"
           >
-            <BsPlusLg size={13} /> Create Class MCQ Quiz
+            <BsPlusLg size={13} /> Create Quiz
           </button>
           <button
-            onClick={() => (activeTab === 'quizzes' ? fetchQuizzes() : fetchSubmissions())}
+            onClick={() => (activeTab === 'quizzes' ? fetchQuizzes() : fetchResultsData())}
             className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-2 border border-slate-700 transition cursor-pointer"
           >
             <BsArrowRepeat size={14} /> Refresh
@@ -425,115 +509,183 @@ const AdminMcqManager = () => {
         </div>
       )}
 
-      {/* Tabs: Quizzes vs Submissions */}
-      <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 w-fit">
-        <button
-          onClick={() => setActiveTab('quizzes')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-            activeTab === 'quizzes'
-              ? 'bg-indigo-600 text-white shadow'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <BsListCheck size={15} /> Class Quizzes ({quizzes.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('submissions')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-            activeTab === 'submissions'
-              ? 'bg-indigo-600 text-white shadow'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <BsTrophy size={14} /> Student Results & Scores
-        </button>
+      {/* Primary Action Tabs: To Create Quiz | View Result */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 w-fit">
+          <button
+            onClick={() => setActiveTab('quizzes')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+              activeTab === 'quizzes'
+                ? 'bg-indigo-600 text-white shadow'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <BsListCheck size={15} /> Create & Manage Quizzes ({quizzes.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('results')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+              activeTab === 'results'
+                ? 'bg-indigo-600 text-white shadow'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <BsTrophy size={14} /> View Results (Marksheet)
+          </button>
+        </div>
+
+        {activeTab === 'results' && (
+          <div className="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+            <button
+              onClick={() => setResultViewMode('matrix')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                resultViewMode === 'matrix'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BsTable size={13} /> Marksheet (Quiz 1, Quiz 2)
+            </button>
+            <button
+              onClick={() => setResultViewMode('logs')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                resultViewMode === 'logs'
+                  ? 'bg-emerald-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BsCardList size={13} /> Submission Log
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <form onSubmit={handleSearchSubmit} className="relative flex-1">
-          <BsSearch size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              activeTab === 'quizzes'
-                ? 'Search by quiz title, subject (e.g. DevOps), or section...'
-                : 'Search by student name, USN, email, or quiz title...'
-            }
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          />
-        </form>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Section Filter */}
-          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-            <BsFilter size={13} className="text-indigo-400" />
-            <span className="text-slate-400">Section:</span>
-            <select
-              value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
-              className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-            >
-              <option value="ALL_SECTIONS" className="bg-slate-900">All Sections</option>
-              {sectionOptions.map((sec) => (
-                <option key={sec} value={sec} className="bg-slate-900">
-                  {sec === 'ALL' ? 'ALL (Common)' : `Section ${sec}`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Subject Filter */}
-          <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-            <span className="text-slate-400">Subject:</span>
-            <select
-              value={subjectFilter}
-              onChange={(e) => setSubjectFilter(e.target.value)}
-              className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-            >
-              <option value="all" className="bg-slate-900">All Subjects</option>
-              {Array.from(new Set([...QUICK_SUBJECTS, ...availableFilters.subjects])).map((subj) => (
-                <option key={subj} value={subj} className="bg-slate-900">
-                  {subj}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {activeTab === 'quizzes' ? (
-            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <span className="text-slate-400">Status:</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-              >
-                <option value="all" className="bg-slate-900">All</option>
-                <option value="published" className="bg-slate-900">Published</option>
-                <option value="draft" className="bg-slate-900">Draft</option>
-              </select>
-            </div>
-          ) : (
+      {/* Categorization Bar: Semester -> Section -> Subject */}
+      <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+            <BsFilter size={13} className="text-indigo-400" /> Categorization Filter (Semester • Section • Subject)
+          </span>
+          {(semesterFilter !== 'ALL_SEMESTERS' ||
+            sectionFilter !== 'ALL_SECTIONS' ||
+            subjectFilter !== 'all' ||
+            search) && (
             <button
-              onClick={handleExportCsv}
-              disabled={submissions.length === 0}
-              className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              onClick={() => {
+                setSemesterFilter('ALL_SEMESTERS')
+                setSectionFilter('ALL_SECTIONS')
+                setSubjectFilter('all')
+                setStatusFilter('all')
+                setSearch('')
+              }}
+              className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
             >
-              <BsDownload size={13} /> Export CSV
+              Reset All Filters
             </button>
           )}
         </div>
+
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <form onSubmit={handleSearchSubmit} className="relative flex-1">
+            <BsSearch size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                activeTab === 'quizzes'
+                  ? 'Search by quiz title, Quiz 1/2, subject, or section...'
+                  : 'Search by student name, USN, or email...'
+              }
+              className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </form>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Semester Filter */}
+            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <span className="text-slate-400">Sem:</span>
+              <select
+                value={semesterFilter}
+                onChange={(e) => setSemesterFilter(e.target.value)}
+                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+              >
+                <option value="ALL_SEMESTERS" className="bg-slate-900">All Semesters</option>
+                {semesterOptions.map((sem) => (
+                  <option key={sem} value={sem} className="bg-slate-900">
+                    {sem === 'ALL' ? 'All Sem' : `Sem ${sem}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Section Filter */}
+            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <span className="text-slate-400">Sec:</span>
+              <select
+                value={sectionFilter}
+                onChange={(e) => setSectionFilter(e.target.value)}
+                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+              >
+                <option value="ALL_SECTIONS" className="bg-slate-900">All Sections</option>
+                {sectionOptions.map((sec) => (
+                  <option key={sec} value={sec} className="bg-slate-900">
+                    {sec === 'ALL' ? 'ALL (Common)' : `Section ${sec}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Subject Filter */}
+            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <span className="text-slate-400">Subj:</span>
+              <select
+                value={subjectFilter}
+                onChange={(e) => setSubjectFilter(e.target.value)}
+                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+              >
+                <option value="all" className="bg-slate-900">All Subjects</option>
+                {subjectOptions.map((subj) => (
+                  <option key={subj} value={subj} className="bg-slate-900">
+                    {subj}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {activeTab === 'quizzes' ? (
+              <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                <span className="text-slate-400">Status:</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+                >
+                  <option value="all" className="bg-slate-900">All</option>
+                  <option value="published" className="bg-slate-900">Published</option>
+                  <option value="draft" className="bg-slate-900">Draft</option>
+                </select>
+              </div>
+            ) : (
+              <button
+                onClick={handleExportMarksheetCsv}
+                disabled={matrixRows.length === 0}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+              >
+                <BsDownload size={13} /> Export Marksheet CSV
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* QUIZZES TAB */}
+      {/* TAB 1: QUIZZES LIST */}
       {activeTab === 'quizzes' && (
         <>
           {loading ? (
             <div className="py-16 text-center bg-slate-900 border border-slate-800 rounded-3xl">
               <div className="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-xs text-slate-400 font-mono">Loading class MCQ quizzes...</p>
+              <p className="text-xs text-slate-400 font-mono">Loading categorized MCQ quizzes...</p>
             </div>
           ) : quizzes.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -544,20 +696,23 @@ const AdminMcqManager = () => {
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold uppercase tracking-wide">
-                          {quiz.targetSection === 'ALL'
-                            ? 'All Sections'
-                            : `Section ${quiz.targetSection}`}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-lg bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold uppercase">
+                          Sem {quiz.semester || '5'}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold uppercase">
+                          {quiz.targetSection === 'ALL'
+                            ? 'All Sec'
+                            : `Sec ${quiz.targetSection}`}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 text-[10px] font-semibold">
                           {quiz.subject}
                         </span>
                       </div>
 
                       <button
                         onClick={() => handleTogglePublish(quiz)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer transition ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase flex items-center gap-1 cursor-pointer transition ${
                           quiz.isPublished
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                             : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -570,7 +725,12 @@ const AdminMcqManager = () => {
                     </div>
 
                     <div>
-                      <h3 className="text-base font-bold text-white leading-snug">{quiz.title}</h3>
+                      <span className="text-[11px] font-mono font-bold text-emerald-400">
+                        {quiz.quizLabel || 'Quiz 1'}
+                      </span>
+                      <h3 className="text-base font-bold text-white leading-snug mt-0.5">
+                        {quiz.title}
+                      </h3>
                       {quiz.description && (
                         <p className="text-xs text-slate-400 mt-1 line-clamp-2">{quiz.description}</p>
                       )}
@@ -590,7 +750,7 @@ const AdminMcqManager = () => {
                         </p>
                       </div>
                       <div className="p-2.5 rounded-2xl bg-slate-950 border border-slate-800">
-                        <p className="text-[10px] text-slate-400 uppercase">Submissions</p>
+                        <p className="text-[10px] text-slate-400 uppercase">Attempts</p>
                         <p className="text-sm font-bold text-indigo-400 font-mono mt-0.5">
                           {quiz.submissionCount}
                         </p>
@@ -621,13 +781,15 @@ const AdminMcqManager = () => {
                         setDupModal({
                           open: true,
                           quiz,
+                          semester: quiz.semester || '5',
                           targetSection: quiz.targetSection === 'C' ? 'D' : 'C',
+                          quizLabel: quiz.quizLabel || 'Quiz 1',
                           title: `${quiz.title} (Sec ${quiz.targetSection === 'C' ? 'D' : 'C'})`,
                           copyQuestions: false,
                         })
                       }
                       className="p-2 rounded-xl bg-slate-800 hover:bg-indigo-600/30 text-indigo-300 border border-slate-700 transition cursor-pointer"
-                      title="Create another set for a different Section (e.g. D)"
+                      title="Clone to another Section or Quiz 2"
                     >
                       <BsFiles size={14} />
                     </button>
@@ -645,23 +807,20 @@ const AdminMcqManager = () => {
           ) : (
             <div className="p-12 text-center bg-slate-900 border border-slate-800 rounded-3xl space-y-3">
               <p className="text-sm font-semibold text-slate-300">
-                No MCQ quizzes found for this filter.
+                No MCQ quizzes match the selected Semester / Section / Subject filter.
               </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Create a DevOps or subject MCQ quiz and target it to Section C, Section D, or any specific class.
-              </p>
-              <div className="pt-2 flex items-center justify-center gap-3">
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <button
-                  onClick={() => openCreateModal('C')}
+                  onClick={() => openCreateModal('C', 'Quiz 1')}
                   className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl cursor-pointer"
                 >
-                  + Create for Section C
+                  + Create Quiz 1 (Section C)
                 </button>
                 <button
-                  onClick={() => openCreateModal('D')}
+                  onClick={() => openCreateModal('D', 'Quiz 1')}
                   className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl border border-slate-700 cursor-pointer"
                 >
-                  + Create for Section D
+                  + Create Quiz 1 (Section D)
                 </button>
               </div>
             </div>
@@ -669,8 +828,124 @@ const AdminMcqManager = () => {
         </>
       )}
 
-      {/* SUBMISSIONS TAB */}
-      {activeTab === 'submissions' && (
+      {/* TAB 2: VIEW RESULTS — MARKSHEET MATRIX (Student Name, USN, Quiz 1, Quiz 2) */}
+      {activeTab === 'results' && resultViewMode === 'matrix' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-semibold uppercase">Students Listed</span>
+              <span className="text-2xl font-bold text-white font-mono">{matrixRows.length}</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-semibold uppercase">Quizzes in Category</span>
+              <span className="text-2xl font-bold text-indigo-400 font-mono">{matrixColumns.length}</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+              <span className="text-xs text-slate-400 font-semibold uppercase">Total Submissions</span>
+              <span className="text-2xl font-bold text-emerald-400 font-mono">
+                {submissionSummary.totalSubmissions}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-3xl bg-slate-900 border border-slate-800 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-950/80 border-b border-slate-800 text-slate-300 uppercase tracking-wider text-[11px]">
+                    <th className="py-3.5 px-5 font-bold sticky left-0 bg-slate-950 z-10">
+                      Student Name
+                    </th>
+                    <th className="py-3.5 px-4 font-bold">USN</th>
+                    <th className="py-3.5 px-3 font-bold">Sem / Sec</th>
+                    {matrixColumns.map((col) => (
+                      <th key={col._id} className="py-3.5 px-4 font-bold min-w-[130px]">
+                        <div className="text-indigo-300">{col.label}</div>
+                        <div className="text-[10px] font-normal normal-case text-slate-400 truncate max-w-[160px]" title={col.title}>
+                          {col.subject} • Sec {col.targetSection} ({col.totalMarks}m)
+                        </div>
+                      </th>
+                    ))}
+                    <th className="py-3.5 px-5 font-bold text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={4 + matrixColumns.length} className="py-12 text-center text-slate-400 font-mono">
+                        Building student marksheet...
+                      </td>
+                    </tr>
+                  ) : matrixRows.length > 0 ? (
+                    matrixRows.map((row) => (
+                      <tr key={row.userId} className="hover:bg-slate-800/40 transition">
+                        <td className="py-3.5 px-5 font-semibold text-white sticky left-0 bg-slate-900/95">
+                          <div>{row.studentName}</div>
+                          <div className="text-[10px] text-slate-400 font-mono font-normal">
+                            {row.email}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-200 font-semibold">
+                          {row.usn || <span className="text-slate-500">—</span>}
+                        </td>
+                        <td className="py-3.5 px-3">
+                          <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-mono">
+                            {row.semester ? `S${row.semester}` : '—'} / {row.section || '—'}
+                          </span>
+                        </td>
+                        {matrixColumns.map((col) => {
+                          const cell = row.scores[String(col._id)]
+                          return (
+                            <td key={col._id} className="py-3.5 px-4">
+                              {cell ? (
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] ${
+                                    cell.percentage >= 70
+                                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                      : cell.percentage >= 40
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                      : 'bg-red-500/20 text-red-300 border border-red-500/30'
+                                  }`}
+                                >
+                                  {cell.score}/{cell.totalMarks}
+                                  <span className="text-[10px] opacity-80">({cell.percentage}%)</span>
+                                </span>
+                              ) : (
+                                <span className="text-slate-500 font-mono text-[11px]">—</span>
+                              )}
+                            </td>
+                          )
+                        })}
+                        <td className="py-3.5 px-5 text-right font-mono font-bold">
+                          {row.totalMaxMarks > 0 ? (
+                            <span className="text-indigo-300">
+                              {row.totalScored}/{row.totalMaxMarks}{' '}
+                              <span className="text-[10px] text-slate-400">
+                                ({row.overallPercentage}%)
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4 + matrixColumns.length} className="py-12 text-center text-slate-500 font-mono">
+                        No students or quiz results found for the selected Semester / Section / Subject.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2 (ALT): INDIVIDUAL SUBMISSION LOG */}
+      {activeTab === 'results' && resultViewMode === 'logs' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">
@@ -692,8 +967,8 @@ const AdminMcqManager = () => {
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="bg-slate-950/70 border-b border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="py-3.5 px-5 font-semibold">Student</th>
-                    <th className="py-3.5 px-4 font-semibold">Section</th>
+                    <th className="py-3.5 px-5 font-semibold">Student Name & USN</th>
+                    <th className="py-3.5 px-4 font-semibold">Sem / Sec</th>
                     <th className="py-3.5 px-4 font-semibold">Subject & Quiz</th>
                     <th className="py-3.5 px-4 font-semibold">Score</th>
                     <th className="py-3.5 px-4 font-semibold">Percentage</th>
@@ -723,11 +998,14 @@ const AdminMcqManager = () => {
                         </td>
                         <td className="py-3.5 px-4">
                           <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-bold text-[11px]">
-                            Sec {sub.section}
+                            {sub.semester ? `Sem ${sub.semester} • ` : ''}Sec {sub.section}
                           </span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <div className="font-semibold text-slate-200">{sub.quizTitle}</div>
+                          <div className="font-semibold text-slate-200">
+                            {sub.quizLabel ? `${sub.quizLabel}: ` : ''}
+                            {sub.quizTitle}
+                          </div>
                           <div className="text-[11px] text-cyan-400">{sub.subject}</div>
                         </td>
                         <td className="py-3.5 px-4 font-mono font-bold text-white">
@@ -773,10 +1051,10 @@ const AdminMcqManager = () => {
             <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
               <div>
                 <h3 className="text-base font-bold text-white">
-                  {editingQuizId ? 'Edit Class MCQ Quiz' : 'Create New Class MCQ Quiz'}
+                  {editingQuizId ? 'Edit Categorized MCQ Quiz' : 'Create New Categorized MCQ Quiz'}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Assign subject & section (e.g. DevOps for Section C or Section D) and add MCQ questions.
+                  Categorize by Semester, Section (e.g. C or D), Subject (e.g. DevOps), and Quiz Label (Quiz 1 / Quiz 2).
                 </p>
               </div>
               <button
@@ -789,20 +1067,67 @@ const AdminMcqManager = () => {
 
             {/* Modal Body */}
             <form onSubmit={handleSaveQuiz} className="p-6 overflow-y-auto space-y-6 flex-1">
-              {/* Metadata Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="md:col-span-2">
+                {/* Quiz Label (Quiz 1, Quiz 2...) */}
+                <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Quiz Title *
+                    Quiz Number / Label * (Appears in Marksheet Column)
                   </label>
                   <input
                     type="text"
                     required
-                    value={form.title}
-                    onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    placeholder="e.g. DevOps CI/CD & Docker Quiz - Set 1"
+                    value={form.quizLabel}
+                    onChange={(e) => setForm({ ...form, quizLabel: e.target.value })}
+                    placeholder="e.g. Quiz 1 or Quiz 2"
                     className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {QUICK_QUIZ_LABELS.map((lbl) => (
+                      <button
+                        type="button"
+                        key={lbl}
+                        onClick={() => setForm({ ...form, quizLabel: lbl })}
+                        className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                          form.quizLabel === lbl
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Semester */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Semester *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.semester}
+                    onChange={(e) => setForm({ ...form, semester: e.target.value.toUpperCase() })}
+                    placeholder="e.g. 5"
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {QUICK_SEMESTERS.map((sem) => (
+                      <button
+                        type="button"
+                        key={sem}
+                        onClick={() => setForm({ ...form, semester: sem })}
+                        className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${
+                          form.semester === sem
+                            ? 'bg-purple-600 text-white'
+                            : 'bg-slate-800 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Sem {sem}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Subject */}
@@ -839,7 +1164,7 @@ const AdminMcqManager = () => {
                 {/* Target Section */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Target Class Section * (Only students in this section see it)
+                    Target Class Section *
                   </label>
                   <input
                     type="text"
@@ -869,6 +1194,21 @@ const AdminMcqManager = () => {
                   </div>
                 </div>
 
+                {/* Title */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Quiz Title / Topic *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    placeholder="e.g. Git, CI/CD & Docker Fundamentals"
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
                 {/* Description */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -878,7 +1218,7 @@ const AdminMcqManager = () => {
                     type="text"
                     value={form.description}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    placeholder="e.g. Answer all 5 questions within 15 minutes."
+                    placeholder="e.g. Answer all questions within 15 minutes."
                     className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -978,7 +1318,7 @@ const AdminMcqManager = () => {
                       rows={2}
                       value={q.questionText}
                       onChange={(e) => updateQuestionField(qIdx, 'questionText', e.target.value)}
-                      placeholder="Enter your MCQ question here (e.g. Which Docker command builds an image from a Dockerfile?)..."
+                      placeholder="Enter your MCQ question here..."
                       className="w-full px-3.5 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
 
@@ -1059,7 +1399,7 @@ const AdminMcqManager = () => {
                     ? 'Saving...'
                     : editingQuizId
                     ? 'Save Quiz Changes'
-                    : `Create Quiz for Section ${form.targetSection || '?'}`}
+                    : `Create ${form.quizLabel} (Sem ${form.semester} • Sec ${form.targetSection || '?'})`}
                 </button>
               </div>
             </form>
@@ -1067,7 +1407,7 @@ const AdminMcqManager = () => {
         </div>
       )}
 
-      {/* DUPLICATE / CREATE DIFFERENT QUESTION SET FOR ANOTHER SECTION MODAL */}
+      {/* DUPLICATE / CLONE MODAL */}
       {dupModal.open && dupModal.quiz && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <form
@@ -1075,25 +1415,47 @@ const AdminMcqManager = () => {
             className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-4"
           >
             <h3 className="text-base font-bold text-white">
-              Create Set for Another Section
+              Clone to Section / Quiz Number
             </h3>
             <p className="text-xs text-slate-400">
-              Source: <strong className="text-white">{dupModal.quiz.title}</strong> ({dupModal.quiz.subject} • Section {dupModal.quiz.targetSection})
+              Source: <strong className="text-white">{dupModal.quiz.title}</strong> (Sem {dupModal.quiz.semester || '5'} • {dupModal.quiz.subject} • Sec {dupModal.quiz.targetSection})
             </p>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Target Section (e.g. D)
-              </label>
-              <input
-                type="text"
-                required
-                value={dupModal.targetSection}
-                onChange={(e) =>
-                  setDupModal({ ...dupModal, targetSection: e.target.value.toUpperCase() })
-                }
-                className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Semester</label>
+                <input
+                  type="text"
+                  required
+                  value={dupModal.semester}
+                  onChange={(e) =>
+                    setDupModal({ ...dupModal, semester: e.target.value.toUpperCase() })
+                  }
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Section</label>
+                <input
+                  type="text"
+                  required
+                  value={dupModal.targetSection}
+                  onChange={(e) =>
+                    setDupModal({ ...dupModal, targetSection: e.target.value.toUpperCase() })
+                  }
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono uppercase"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Quiz Label</label>
+                <input
+                  type="text"
+                  required
+                  value={dupModal.quizLabel}
+                  onChange={(e) => setDupModal({ ...dupModal, quizLabel: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs"
+                />
+              </div>
             </div>
 
             <div>
@@ -1165,12 +1527,17 @@ const AdminMcqManager = () => {
                 </div>
               )}
               <div className="flex justify-between">
-                <span className="text-slate-400">Section:</span>
-                <span className="text-indigo-400 font-bold">Section {selectedSubmission.section}</span>
+                <span className="text-slate-400">Semester / Section:</span>
+                <span className="text-indigo-400 font-bold">
+                  Sem {selectedSubmission.semester || '5'} • Section {selectedSubmission.section}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Quiz:</span>
-                <span className="text-slate-200">{selectedSubmission.quizTitle}</span>
+                <span className="text-slate-200">
+                  {selectedSubmission.quizLabel ? `${selectedSubmission.quizLabel}: ` : ''}
+                  {selectedSubmission.quizTitle}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-400">Score:</span>

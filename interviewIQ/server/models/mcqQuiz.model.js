@@ -41,6 +41,19 @@ const mcqQuizSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    quizLabel: {
+      type: String,
+      default: "Quiz 1",
+      trim: true,
+    },
+    semester: {
+      type: String,
+      required: true,
+      default: "5",
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
     subject: {
       type: String,
       required: true,
@@ -87,7 +100,7 @@ const mcqQuizSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-mcqQuizSchema.index({ targetSection: 1, subject: 1, isPublished: 1 });
+mcqQuizSchema.index({ semester: 1, targetSection: 1, subject: 1, isPublished: 1 });
 mcqQuizSchema.index({ createdAt: -1 });
 
 const McqQuiz = mongoose.model("McqQuiz", mcqQuizSchema);

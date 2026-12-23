@@ -37,8 +37,15 @@ export const updateStudentSection = async (req, res) => {
       return res.status(400).json({ message: "Class section is required (e.g. C or D)." });
     }
 
+    const rawSem = String(req.body.semester ?? user.semester ?? "5")
+      .trim()
+      .toUpperCase();
+    const semMatch = rawSem.match(/(\d+)/);
+    const cleanSemester = semMatch ? semMatch[1] : rawSem || "5";
+
     const usn = req.body.usn !== undefined ? String(req.body.usn).trim().toUpperCase() : user.usn;
 
+    user.semester = cleanSemester;
     user.section = rawSection;
     user.usn = usn || "";
     await user.save();
@@ -48,14 +55,14 @@ export const updateStudentSection = async (req, res) => {
       userEmail: user.email,
       userName: user.name,
       activityType: "SECTION_UPDATED",
-      description: `Student set class section to Section ${user.section}${user.usn ? ` (USN: ${user.usn})` : ""}`,
-      metadata: { section: user.section, usn: user.usn },
+      description: `Student set class details to Sem ${user.semester}, Section ${user.section}${user.usn ? ` (USN: ${user.usn})` : ""}`,
+      metadata: { semester: user.semester, section: user.section, usn: user.usn },
       req,
     });
 
     return res.status(200).json({
       success: true,
-      message: `Class section updated to Section ${user.section}.`,
+      message: `Class updated to Sem ${user.semester} • Section ${user.section}.`,
       user,
     });
   } catch (error) {

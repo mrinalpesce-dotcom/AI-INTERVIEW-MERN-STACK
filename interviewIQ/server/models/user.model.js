@@ -39,6 +39,13 @@ const userSchema = new mongoose.Schema(
       type: Number,
       default: 50,
     },
+    semester: {
+      type: String,
+      default: "",
+      trim: true,
+      uppercase: true,
+      index: true,
+    },
     section: {
       type: String,
       default: "",

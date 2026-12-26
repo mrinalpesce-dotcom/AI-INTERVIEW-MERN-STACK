@@ -90,6 +90,18 @@ const mcqQuizSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      index: true,
+    },
+    teacherId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    },
+    classId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Classroom",
+      default: null,
+      index: true,
     },
     createdByName: {
       type: String,
@@ -101,6 +113,7 @@ const mcqQuizSchema = new mongoose.Schema(
 );
 
 mcqQuizSchema.index({ semester: 1, targetSection: 1, subject: 1, isPublished: 1 });
+mcqQuizSchema.index({ teacherId: 1, classId: 1, createdAt: -1 });
 mcqQuizSchema.index({ createdAt: -1 });
 
 const McqQuiz = mongoose.model("McqQuiz", mcqQuizSchema);

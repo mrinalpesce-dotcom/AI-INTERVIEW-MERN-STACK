@@ -65,11 +65,28 @@ export const AdminProvider = ({ children }) => {
       if (data.success && data.token) {
         localStorage.setItem('admin_token', data.token)
         setAdmin(data.admin)
-        return { success: true }
+        return { success: true, admin: data.admin }
       }
       return { success: false, message: data.message || 'Login failed' }
     } catch (err) {
       const msg = err.response?.data?.message || 'Authentication failed. Please check credentials.'
+      setError(msg)
+      return { success: false, message: msg }
+    }
+  }
+
+  const registerTeacher = async (name, email, password) => {
+    setError(null)
+    try {
+      const { data } = await adminApi.post('/auth/register-teacher', { name, email, password })
+      if (data.success && data.token) {
+        localStorage.setItem('admin_token', data.token)
+        setAdmin(data.admin)
+        return { success: true, admin: data.admin }
+      }
+      return { success: false, message: data.message || 'Registration failed' }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Teacher registration failed.'
       setError(msg)
       return { success: false, message: msg }
     }
@@ -94,6 +111,7 @@ export const AdminProvider = ({ children }) => {
         error,
         setError,
         login,
+        registerTeacher,
         logout,
         checkAuth,
       }}

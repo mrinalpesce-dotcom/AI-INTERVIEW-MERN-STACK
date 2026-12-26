@@ -16,6 +16,8 @@ import {
   BsLockFill,
   BsListCheck,
   BsTrophyFill,
+  BsQrCodeScan,
+  BsPlusLg,
 } from 'react-icons/bs'
 
 const COMMON_SEMESTERS = ['1', '2', '3', '4', '5', '6', '7', '8']
@@ -42,7 +44,13 @@ function AssessmentsPage() {
   const [sectionInput, setSectionInput] = useState('C')
   const [usnInput, setUsnInput] = useState('')
   const [quizzes, setQuizzes] = useState([])
+  const [joinedClasses, setJoinedClasses] = useState([])
+  const [selectedClassFilter, setSelectedClassFilter] = useState('ALL')
   const [subjectFilter, setSubjectFilter] = useState('ALL')
+
+  // Quick Join Class by Code
+  const [joinCodeInput, setJoinCodeInput] = useState('')
+  const [joiningClass, setJoiningClass] = useState(false)
 
   // Active quiz state
   const [activeQuiz, setActiveQuiz] = useState(null)
@@ -66,8 +74,9 @@ function AssessmentsPage() {
         setSemesterInput(res.data.semester || '5')
         setSectionInput(res.data.section || 'C')
         setUsnInput(res.data.usn || '')
+        setJoinedClasses(res.data.joinedClasses || [])
         setQuizzes(res.data.quizzes || [])
-        if (res.data.needsSection) {
+        if (res.data.needsClassOrSection) {
           setEditingSection(true)
         }
       }
@@ -123,6 +132,33 @@ function AssessmentsPage() {
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Could not update your section.')
+    }
+  }
+
+  const handleJoinByCode = async (e) => {
+    e.preventDefault()
+    if (!joinCodeInput.trim()) {
+      setError('Please enter your teacher’s class join code.')
+      return
+    }
+    setJoiningClass(true)
+    setError('')
+    setSuccessMsg('')
+    try {
+      const res = await axios.post(`${serverUrl}/api/classes/join`, {
+        joinCode: joinCodeInput.trim().toUpperCase(),
+        usn: usnInput.trim().toUpperCase(),
+      })
+      if (res.data.success) {
+        setSuccessMsg(res.data.message)
+        setJoinCodeInput('')
+        setEditingSection(false)
+        loadQuizzes()
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to join class. Check the code and try again.')
+    } finally {
+      setJoiningClass(false)
     }
   }
 
@@ -208,10 +244,12 @@ function AssessmentsPage() {
   }
 
   const subjects = ['ALL', ...Array.from(new Set(quizzes.map((q) => q.subject)))]
-  const filteredQuizzes =
-    subjectFilter === 'ALL'
-      ? quizzes
-      : quizzes.filter((q) => q.subject === subjectFilter)
+  const filteredQuizzes = quizzes.filter((q) => {
+    const classMatch =
+      selectedClassFilter === 'ALL' || String(q.classId) === String(selectedClassFilter)
+    const subjectMatch = subjectFilter === 'ALL' || q.subject === subjectFilter
+    return classMatch && subjectMatch
+  })
 
   return (
     <div className="min-h-screen bg-[#f3f3f3] flex flex-col">
@@ -379,8 +417,74 @@ function AssessmentsPage() {
                 </form>
               )}
 
+              {/* Join Class by Code / QR Card */}
+              <div className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-sm space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-gray-900 flex items-center gap-2">
+                      <BsQrCodeScan className="text-green-600" /> Join a Teacher’s Class
+                    </h2>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Enter the 6-character Join Code given by your teacher (or scan their QR code) to register and unlock quizzes.
+                    </p>
+                  </div>
+
+                  <form onSubmit={handleJoinByCode} className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Class Code (e.g. DEV5C1)"
+                      className="px-3.5 py-2.5 rounded-xl border border-gray-300 text-xs font-mono font-bold uppercase tracking-wider w-44 focus:outline-none focus:ring-2 focus:ring-green-600"
+                    />
+                    <button
+                      type="submit"
+                      disabled={joiningClass}
+                      className="px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <BsPlusLg size={12} /> {joiningClass ? 'Joining...' : 'Join Class'}
+                    </button>
+                  </form>
+                </div>
+
+                {joinedClasses.length > 0 && (
+                  <div className="pt-3 border-t border-gray-100">
+                    <p className="text-[11px] font-bold uppercase text-gray-400 mb-2">
+                      My Joined Classes ({joinedClasses.length})
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClassFilter('ALL')}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                          selectedClassFilter === 'ALL'
+                            ? 'bg-black text-white border-black'
+                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                        }`}
+                      >
+                        All Joined Classes
+                      </button>
+                      {joinedClasses.map((cls) => (
+                        <button
+                          type="button"
+                          key={cls._id}
+                          onClick={() => setSelectedClassFilter(cls._id)}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                            selectedClassFilter === cls._id
+                              ? 'bg-green-600 text-white border-green-600'
+                              : 'bg-green-50/70 text-green-900 border-green-200 hover:bg-green-100'
+                          }`}
+                        >
+                          {cls.name} • {cls.teacherName} ({cls.joinCode})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Subject Filter Pills */}
-              {section && quizzes.length > 0 && (
+              {quizzes.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   {subjects.map((subj) => (
                     <button
@@ -402,9 +506,9 @@ function AssessmentsPage() {
               {loading ? (
                 <div className="bg-white rounded-3xl border border-gray-200 p-14 text-center">
                   <div className="w-8 h-8 border-4 border-green-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-                  <p className="text-sm text-gray-500">Loading your section's quizzes...</p>
+                  <p className="text-sm text-gray-500">Loading your class quizzes...</p>
                 </div>
-              ) : !section ? null : filteredQuizzes.length > 0 ? (
+              ) : filteredQuizzes.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {filteredQuizzes.map((quiz) => (
                     <div
@@ -441,6 +545,12 @@ function AssessmentsPage() {
 
                         <div>
                           <h3 className="text-lg font-bold text-gray-900">{quiz.title}</h3>
+                          {(quiz.className || quiz.teacherName) && (
+                            <p className="text-xs font-medium text-green-700 mt-0.5">
+                              {quiz.className ? `${quiz.className} • ` : ''}
+                              {quiz.teacherName ? `By ${quiz.teacherName}` : ''}
+                            </p>
+                          )}
                           {quiz.description && (
                             <p className="text-xs text-gray-500 mt-1 leading-relaxed">
                               {quiz.description}

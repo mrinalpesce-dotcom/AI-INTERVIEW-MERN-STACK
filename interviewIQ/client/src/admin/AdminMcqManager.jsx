@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { adminApi } from './AdminContext'
 import {
   BsPlusLg,
@@ -45,6 +46,7 @@ const createEmptyQuestion = () => ({
 const createEmptyQuizForm = () => ({
   title: '',
   quizLabel: 'Quiz 1',
+  classId: 'none',
   semester: '5',
   subject: 'DevOps',
   targetSection: 'C',
@@ -56,10 +58,15 @@ const createEmptyQuizForm = () => ({
 })
 
 const AdminMcqManager = () => {
-  const [activeTab, setActiveTab] = useState('quizzes') // 'quizzes' | 'results'
+  const [searchParams] = useSearchParams()
+  const initialClassId = searchParams.get('classId') || 'all'
+  const initialTab = searchParams.get('tab') === 'results' ? 'results' : 'quizzes'
+
+  const [activeTab, setActiveTab] = useState(initialTab) // 'quizzes' | 'results'
   const [resultViewMode, setResultViewMode] = useState('matrix') // 'matrix' | 'logs'
 
   const [quizzes, setQuizzes] = useState([])
+  const [teacherClasses, setTeacherClasses] = useState([])
   const [submissions, setSubmissions] = useState([])
   const [submissionSummary, setSubmissionSummary] = useState({ totalSubmissions: 0, avgPercentage: 0 })
 
@@ -73,8 +80,9 @@ const AdminMcqManager = () => {
     sections: [],
   })
 
-  // Categorization Filters: Semester -> Section -> Subject
-  const [semesterFilter, setSemesterFilter] = useState('5')
+  // Categorization Filters: Class -> Semester -> Section -> Subject
+  const [classFilter, setClassFilter] = useState(initialClassId)
+  const [semesterFilter, setSemesterFilter] = useState(initialClassId !== 'all' ? 'ALL_SEMESTERS' : '5')
   const [sectionFilter, setSectionFilter] = useState('ALL_SECTIONS')
   const [subjectFilter, setSubjectFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -108,11 +116,27 @@ const AdminMcqManager = () => {
     setTimeout(() => setToast(null), 5000)
   }
 
+  const fetchTeacherClasses = async () => {
+    try {
+      const res = await adminApi.get('/classes')
+      if (res.data.success) {
+        setTeacherClasses(res.data.classes || [])
+      }
+    } catch (err) {
+      console.error(err)
+    }
+  }
+
+  useEffect(() => {
+    fetchTeacherClasses()
+  }, [])
+
   const fetchQuizzes = async () => {
     setLoading(true)
     try {
       const res = await adminApi.get('/mcq/quizzes', {
         params: {
+          classId: classFilter,
           semester: semesterFilter,
           section: sectionFilter,
           subject: subjectFilter,
@@ -122,6 +146,7 @@ const AdminMcqManager = () => {
       })
       if (res.data.success) {
         setQuizzes(res.data.quizzes || [])
+        if (res.data.classes) setTeacherClasses(res.data.classes)
         setAvailableFilters(
           res.data.filters || { semesters: ['5'], subjects: [], sections: [] }
         )
@@ -139,6 +164,7 @@ const AdminMcqManager = () => {
       const [matrixRes, subsRes] = await Promise.all([
         adminApi.get('/mcq/results-matrix', {
           params: {
+            classId: classFilter,
             semester: semesterFilter,
             section: sectionFilter,
             subject: subjectFilter,
@@ -147,6 +173,7 @@ const AdminMcqManager = () => {
         }),
         adminApi.get('/mcq/submissions', {
           params: {
+            classId: classFilter,
             semester: semesterFilter,
             section: sectionFilter,
             subject: subjectFilter,
@@ -178,7 +205,7 @@ const AdminMcqManager = () => {
     } else {
       fetchResultsData()
     }
-  }, [activeTab, semesterFilter, sectionFilter, subjectFilter, statusFilter])
+  }, [activeTab, classFilter, semesterFilter, sectionFilter, subjectFilter, statusFilter])
 
   const handleSearchSubmit = (e) => {
     e.preventDefault()
@@ -188,11 +215,17 @@ const AdminMcqManager = () => {
 
   const openCreateModal = (presetSection = 'C', presetLabel = 'Quiz 1') => {
     setEditingQuizId(null)
+    const selectedCls =
+      classFilter !== 'all'
+        ? teacherClasses.find((c) => String(c._id) === String(classFilter))
+        : teacherClasses[0] || null
+
     setForm({
       ...createEmptyQuizForm(),
-      semester: semesterFilter === 'ALL_SEMESTERS' ? '5' : semesterFilter,
-      targetSection: presetSection === 'ALL_SECTIONS' ? 'C' : presetSection,
-      subject: subjectFilter === 'all' ? 'DevOps' : subjectFilter,
+      classId: selectedCls ? selectedCls._id : 'none',
+      semester: selectedCls ? selectedCls.semester : semesterFilter === 'ALL_SEMESTERS' ? '5' : semesterFilter,
+      targetSection: selectedCls ? selectedCls.section : presetSection === 'ALL_SECTIONS' ? 'C' : presetSection,
+      subject: selectedCls ? selectedCls.subject : subjectFilter === 'all' ? 'DevOps' : subjectFilter,
       quizLabel: presetLabel,
     })
     setEditorOpen(true)
@@ -207,6 +240,7 @@ const AdminMcqManager = () => {
         setForm({
           title: q.title || '',
           quizLabel: q.quizLabel || 'Quiz 1',
+          classId: q.classId || 'none',
           semester: q.semester || '5',
           subject: q.subject || 'DevOps',
           targetSection: q.targetSection || 'C',
@@ -564,14 +598,16 @@ const AdminMcqManager = () => {
       <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <BsFilter size={13} className="text-indigo-400" /> Categorization Filter (Semester • Section • Subject)
+            <BsFilter size={13} className="text-indigo-400" /> Categorization Filter (My Class • Semester • Section • Subject)
           </span>
-          {(semesterFilter !== 'ALL_SEMESTERS' ||
+          {(classFilter !== 'all' ||
+            semesterFilter !== 'ALL_SEMESTERS' ||
             sectionFilter !== 'ALL_SECTIONS' ||
             subjectFilter !== 'all' ||
             search) && (
             <button
               onClick={() => {
+                setClassFilter('all')
                 setSemesterFilter('ALL_SEMESTERS')
                 setSectionFilter('ALL_SECTIONS')
                 setSubjectFilter('all')
@@ -602,6 +638,23 @@ const AdminMcqManager = () => {
           </form>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* My Class Filter */}
+            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+              <span className="text-slate-400">My Class:</span>
+              <select
+                value={classFilter}
+                onChange={(e) => setClassFilter(e.target.value)}
+                className="bg-transparent text-indigo-300 focus:outline-none font-semibold cursor-pointer max-w-[200px]"
+              >
+                <option value="all" className="bg-slate-900">All My Classes</option>
+                {teacherClasses.map((cls) => (
+                  <option key={cls._id} value={cls._id} className="bg-slate-900">
+                    {cls.name} ({cls.joinCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Semester Filter */}
             <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
               <span className="text-slate-400">Sem:</span>
@@ -1068,6 +1121,43 @@ const AdminMcqManager = () => {
             {/* Modal Body */}
             <form onSubmit={handleSaveQuiz} className="p-6 overflow-y-auto space-y-6 flex-1">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Link to Teacher's Class */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    Assign to Your Classroom (Recommended — auto-fills Semester, Section & Subject)
+                  </label>
+                  <select
+                    value={form.classId || 'none'}
+                    onChange={(e) => {
+                      const cid = e.target.value
+                      if (cid === 'none') {
+                        setForm({ ...form, classId: 'none' })
+                        return
+                      }
+                      const cls = teacherClasses.find((c) => String(c._id) === String(cid))
+                      if (cls) {
+                        setForm({
+                          ...form,
+                          classId: cls._id,
+                          semester: cls.semester,
+                          targetSection: cls.section,
+                          subject: cls.subject,
+                        })
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-indigo-300 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="none" className="bg-slate-900">
+                      -- Custom / No Specific Classroom --
+                    </option>
+                    {teacherClasses.map((cls) => (
+                      <option key={cls._id} value={cls._id} className="bg-slate-900">
+                        {cls.name} • Sem {cls.semester} Sec {cls.section} ({cls.subject}) [Code: {cls.joinCode}]
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Quiz Label (Quiz 1, Quiz 2...) */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">

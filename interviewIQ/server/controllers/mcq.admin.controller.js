@@ -1,6 +1,7 @@
 import McqQuiz from "../models/mcqQuiz.model.js";
 import McqSubmission from "../models/mcqSubmission.model.js";
-import User from "../models/user.model.js";
+import Classroom from "../models/classroom.model.js";
+import ClassEnrollment from "../models/classEnrollment.model.js";
 import { recordAuditLog } from "../services/activity.service.js";
 
 const normalizeSection = (value) =>
@@ -16,6 +17,10 @@ const normalizeSemester = (value) => {
   const match = s.match(/(\d+)/);
   return match ? match[1] : s;
 };
+
+const teacherOwnershipFilter = (teacherId) => ({
+  $or: [{ teacherId }, { createdBy: teacherId }],
+});
 
 const validateAndSanitizeQuestions = (questions = []) => {
   if (!Array.isArray(questions)) {
@@ -63,42 +68,54 @@ const validateAndSanitizeQuestions = (questions = []) => {
 
 /**
  * GET /api/admin/mcq/quizzes
- * List all MCQ quizzes with filters (section, subject, status, search) and submission counts.
+ * List ONLY the logged-in teacher's MCQ quizzes, filterable by classId, semester, section, subject, status, search.
  */
 export const getAdminQuizzes = async (req, res) => {
   try {
+    const teacherId = req.admin._id;
+    const classId = req.query.classId ? String(req.query.classId).trim() : "all";
     const semester = req.query.semester ? normalizeSemester(req.query.semester) : "ALL_SEMESTERS";
     const section = req.query.section ? normalizeSection(req.query.section) : "ALL_FILTER";
     const subject = req.query.subject ? String(req.query.subject).trim() : "";
     const status = req.query.status ? String(req.query.status).trim() : "all";
     const search = req.query.search ? String(req.query.search).trim() : "";
 
-    const query = {};
+    const andClauses = [teacherOwnershipFilter(teacherId)];
+
+    if (classId && classId !== "all") {
+      andClauses.push({ classId });
+    }
     if (semester && semester !== "ALL_SEMESTERS" && semester !== "ALL") {
-      query.semester = semester;
+      andClauses.push({ semester });
     }
     if (section && section !== "ALL_FILTER" && section !== "ALL_SECTIONS") {
-      query.targetSection = section;
+      andClauses.push({ targetSection: section });
     }
     if (subject && subject !== "all") {
-      query.subject = { $regex: `^${subject}$`, $options: "i" };
+      andClauses.push({ subject: { $regex: `^${subject}$`, $options: "i" } });
     }
     if (status === "published") {
-      query.isPublished = true;
+      andClauses.push({ isPublished: true });
     } else if (status === "draft") {
-      query.isPublished = false;
+      andClauses.push({ isPublished: false });
     }
     if (search) {
-      query.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { quizLabel: { $regex: search, $options: "i" } },
-        { subject: { $regex: search, $options: "i" } },
-        { targetSection: { $regex: search, $options: "i" } },
-        { semester: { $regex: search, $options: "i" } },
-      ];
+      andClauses.push({
+        $or: [
+          { title: { $regex: search, $options: "i" } },
+          { quizLabel: { $regex: search, $options: "i" } },
+          { subject: { $regex: search, $options: "i" } },
+          { targetSection: { $regex: search, $options: "i" } },
+          { semester: { $regex: search, $options: "i" } },
+        ],
+      });
     }
 
-    const quizzes = await McqQuiz.find(query).sort({ createdAt: -1 }).lean();
+    const query = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
+    const quizzes = await McqQuiz.find(query)
+      .populate("classId", "name joinCode semester section subject")
+      .sort({ createdAt: -1 })
+      .lean();
 
     const quizIds = quizzes.map((q) => q._id);
     const submissionStats = await McqSubmission.aggregate([
@@ -127,6 +144,8 @@ export const getAdminQuizzes = async (req, res) => {
       const totalMarks = (q.questions || []).reduce((sum, item) => sum + (item.marks || 1), 0);
       return {
         ...q,
+        classInfo: q.classId && typeof q.classId === "object" ? q.classId : null,
+        classId: q.classId && typeof q.classId === "object" ? q.classId._id : q.classId,
         questionCount: q.questions?.length || 0,
         totalMarks,
         submissionCount: stat.submissionCount,
@@ -134,16 +153,20 @@ export const getAdminQuizzes = async (req, res) => {
       };
     });
 
-    // Also collect distinct semesters, subjects and sections for filter dropdowns
-    const [semesters, subjects, sections] = await Promise.all([
-      McqQuiz.distinct("semester"),
-      McqQuiz.distinct("subject"),
-      McqQuiz.distinct("targetSection"),
+    const [semesters, subjects, sections, teacherClasses] = await Promise.all([
+      McqQuiz.distinct("semester", teacherOwnershipFilter(teacherId)),
+      McqQuiz.distinct("subject", teacherOwnershipFilter(teacherId)),
+      McqQuiz.distinct("targetSection", teacherOwnershipFilter(teacherId)),
+      Classroom.find({ teacherId })
+        .select("name subject semester section joinCode")
+        .sort({ createdAt: -1 })
+        .lean(),
     ]);
 
     return res.status(200).json({
       success: true,
       quizzes: enrichedQuizzes,
+      classes: teacherClasses,
       filters: {
         semesters: semesters.filter(Boolean).sort(),
         subjects: subjects.filter(Boolean).sort(),
@@ -158,13 +181,16 @@ export const getAdminQuizzes = async (req, res) => {
 
 /**
  * GET /api/admin/mcq/quizzes/:id
- * Fetch a single quiz with all questions (including correctOptionIndex).
+ * Fetch a single quiz owned by the logged-in teacher.
  */
 export const getAdminQuizById = async (req, res) => {
   try {
-    const quiz = await McqQuiz.findById(req.params.id).lean();
+    const quiz = await McqQuiz.findOne({
+      _id: req.params.id,
+      ...teacherOwnershipFilter(req.admin._id),
+    }).lean();
     if (!quiz) {
-      return res.status(404).json({ message: "MCQ quiz not found." });
+      return res.status(404).json({ message: "MCQ quiz not found or unauthorized." });
     }
     return res.status(200).json({ success: true, quiz });
   } catch (error) {
@@ -174,13 +200,15 @@ export const getAdminQuizById = async (req, res) => {
 
 /**
  * POST /api/admin/mcq/quizzes
- * Create a new MCQ quiz targeted at a specific class section (e.g. C or D) and subject (e.g. DevOps).
+ * Create a new MCQ quiz for a teacher's class (auto-populates sem/sec/subj when classId is given).
  */
 export const createMcqQuiz = async (req, res) => {
   try {
-    const {
+    const teacherId = req.admin._id;
+    let {
       title,
       quizLabel = "Quiz 1",
+      classId = null,
       semester = "5",
       subject,
       targetSection,
@@ -191,6 +219,19 @@ export const createMcqQuiz = async (req, res) => {
       questions = [],
     } = req.body;
 
+    let linkedClass = null;
+    if (classId && classId !== "none") {
+      linkedClass = await Classroom.findOne({ _id: classId, teacherId }).lean();
+      if (!linkedClass) {
+        return res.status(403).json({
+          message: "Selected class not found or does not belong to your account.",
+        });
+      }
+      semester = linkedClass.semester;
+      targetSection = linkedClass.section;
+      subject = linkedClass.subject;
+    }
+
     const cleanTitle = String(title || "").trim();
     const cleanQuizLabel = String(quizLabel || "Quiz 1").trim();
     const cleanSemester = normalizeSemester(semester) || "5";
@@ -199,7 +240,7 @@ export const createMcqQuiz = async (req, res) => {
 
     if (!cleanTitle || !cleanSubject || !cleanSection) {
       return res.status(400).json({
-        message: "Quiz title, subject, and target class section are required.",
+        message: "Quiz title, subject, and target class/section are required.",
       });
     }
 
@@ -215,8 +256,10 @@ export const createMcqQuiz = async (req, res) => {
       durationMinutes: Math.max(0, parseInt(durationMinutes, 10) || 0),
       isPublished: Boolean(isPublished),
       allowRetake: Boolean(allowRetake),
-      createdBy: req.admin._id,
-      createdByName: req.admin.name || "Professor",
+      createdBy: teacherId,
+      teacherId,
+      classId: linkedClass ? linkedClass._id : null,
+      createdByName: req.admin.name || "Teacher",
       questions: sanitizedQuestions,
     });
 
@@ -229,6 +272,7 @@ export const createMcqQuiz = async (req, res) => {
       details: {
         title: quiz.title,
         quizLabel: quiz.quizLabel,
+        classId: quiz.classId,
         semester: quiz.semester,
         subject: quiz.subject,
         targetSection: quiz.targetSection,
@@ -250,18 +294,23 @@ export const createMcqQuiz = async (req, res) => {
 
 /**
  * PUT /api/admin/mcq/quizzes/:id
- * Update quiz metadata and/or its full questions list.
+ * Update a quiz owned by the logged-in teacher.
  */
 export const updateMcqQuiz = async (req, res) => {
   try {
-    const quiz = await McqQuiz.findById(req.params.id);
+    const teacherId = req.admin._id;
+    const quiz = await McqQuiz.findOne({
+      _id: req.params.id,
+      ...teacherOwnershipFilter(teacherId),
+    });
     if (!quiz) {
-      return res.status(404).json({ message: "MCQ quiz not found." });
+      return res.status(404).json({ message: "MCQ quiz not found or unauthorized." });
     }
 
     const {
       title,
       quizLabel,
+      classId,
       semester,
       subject,
       targetSection,
@@ -272,6 +321,21 @@ export const updateMcqQuiz = async (req, res) => {
       questions,
     } = req.body;
 
+    if (classId !== undefined) {
+      if (!classId || classId === "none") {
+        quiz.classId = null;
+      } else {
+        const linkedClass = await Classroom.findOne({ _id: classId, teacherId }).lean();
+        if (!linkedClass) {
+          return res.status(403).json({ message: "Invalid class selected." });
+        }
+        quiz.classId = linkedClass._id;
+        quiz.semester = linkedClass.semester;
+        quiz.targetSection = linkedClass.section;
+        quiz.subject = linkedClass.subject;
+      }
+    }
+
     if (title !== undefined) {
       const t = String(title).trim();
       if (!t) return res.status(400).json({ message: "Title cannot be empty." });
@@ -280,17 +344,17 @@ export const updateMcqQuiz = async (req, res) => {
     if (quizLabel !== undefined) {
       quiz.quizLabel = String(quizLabel).trim() || "Quiz 1";
     }
-    if (semester !== undefined) {
+    if (semester !== undefined && (!classId || classId === "none")) {
       const sem = normalizeSemester(semester);
       if (!sem) return res.status(400).json({ message: "Semester cannot be empty." });
       quiz.semester = sem;
     }
-    if (subject !== undefined) {
+    if (subject !== undefined && (!classId || classId === "none")) {
       const s = String(subject).trim();
       if (!s) return res.status(400).json({ message: "Subject cannot be empty." });
       quiz.subject = s;
     }
-    if (targetSection !== undefined) {
+    if (targetSection !== undefined && (!classId || classId === "none")) {
       const sec = normalizeSection(targetSection);
       if (!sec) return res.status(400).json({ message: "Target section cannot be empty." });
       quiz.targetSection = sec;
@@ -304,6 +368,7 @@ export const updateMcqQuiz = async (req, res) => {
     if (questions !== undefined) {
       quiz.questions = validateAndSanitizeQuestions(questions);
     }
+    if (!quiz.teacherId) quiz.teacherId = teacherId;
 
     await quiz.save();
 
@@ -315,6 +380,7 @@ export const updateMcqQuiz = async (req, res) => {
       targetType: "McqQuiz",
       details: {
         title: quiz.title,
+        classId: quiz.classId,
         subject: quiz.subject,
         targetSection: quiz.targetSection,
         isPublished: quiz.isPublished,
@@ -336,32 +402,20 @@ export const updateMcqQuiz = async (req, res) => {
 
 /**
  * POST /api/admin/mcq/quizzes/:id/questions
- * Add a single MCQ question to an existing quiz.
  */
 export const addQuestionToQuiz = async (req, res) => {
   try {
-    const quiz = await McqQuiz.findById(req.params.id);
+    const quiz = await McqQuiz.findOne({
+      _id: req.params.id,
+      ...teacherOwnershipFilter(req.admin._id),
+    });
     if (!quiz) {
-      return res.status(404).json({ message: "MCQ quiz not found." });
+      return res.status(404).json({ message: "MCQ quiz not found or unauthorized." });
     }
 
     const [sanitized] = validateAndSanitizeQuestions([req.body]);
     quiz.questions.push(sanitized);
     await quiz.save();
-
-    await recordAuditLog({
-      adminId: req.admin._id,
-      adminEmail: req.admin.email,
-      action: "MCQ_QUESTION_ADDED",
-      targetId: quiz._id,
-      targetType: "McqQuiz",
-      details: {
-        quizTitle: quiz.title,
-        targetSection: quiz.targetSection,
-        totalQuestions: quiz.questions.length,
-      },
-      req,
-    });
 
     return res.status(201).json({
       success: true,
@@ -375,14 +429,16 @@ export const addQuestionToQuiz = async (req, res) => {
 
 /**
  * DELETE /api/admin/mcq/quizzes/:id/questions/:questionId
- * Remove a question from a quiz.
  */
 export const deleteQuestionFromQuiz = async (req, res) => {
   try {
     const { id, questionId } = req.params;
-    const quiz = await McqQuiz.findById(id);
+    const quiz = await McqQuiz.findOne({
+      _id: id,
+      ...teacherOwnershipFilter(req.admin._id),
+    });
     if (!quiz) {
-      return res.status(404).json({ message: "MCQ quiz not found." });
+      return res.status(404).json({ message: "MCQ quiz not found or unauthorized." });
     }
 
     const beforeCount = quiz.questions.length;
@@ -406,20 +462,36 @@ export const deleteQuestionFromQuiz = async (req, res) => {
 
 /**
  * POST /api/admin/mcq/quizzes/:id/duplicate
- * Clone a quiz to another section (e.g. copy C's template to D, or create a separate set for D).
+ * Clone one of the teacher's quizzes to another class or section.
  */
 export const duplicateQuizToSection = async (req, res) => {
   try {
-    const source = await McqQuiz.findById(req.params.id).lean();
+    const teacherId = req.admin._id;
+    const source = await McqQuiz.findOne({
+      _id: req.params.id,
+      ...teacherOwnershipFilter(teacherId),
+    }).lean();
     if (!source) {
-      return res.status(404).json({ message: "Source MCQ quiz not found." });
+      return res.status(404).json({ message: "Source MCQ quiz not found or unauthorized." });
     }
 
-    const targetSection = normalizeSection(req.body.targetSection);
-    if (!targetSection) {
-      return res.status(400).json({ message: "Target section is required." });
+    let targetClass = null;
+    if (req.body.classId && req.body.classId !== "none") {
+      targetClass = await Classroom.findOne({ _id: req.body.classId, teacherId }).lean();
+      if (!targetClass) {
+        return res.status(403).json({ message: "Selected target class does not belong to you." });
+      }
     }
-    const targetSemester = req.body.semester
+
+    const targetSection = targetClass
+      ? targetClass.section
+      : normalizeSection(req.body.targetSection);
+    if (!targetSection) {
+      return res.status(400).json({ message: "Target section or class is required." });
+    }
+    const targetSemester = targetClass
+      ? targetClass.semester
+      : req.body.semester
       ? normalizeSemester(req.body.semester)
       : source.semester || "5";
 
@@ -430,14 +502,16 @@ export const duplicateQuizToSection = async (req, res) => {
       title: newTitle,
       quizLabel: String(req.body.quizLabel || source.quizLabel || "Quiz 1").trim(),
       semester: targetSemester,
-      subject: source.subject,
+      subject: targetClass ? targetClass.subject : source.subject,
       targetSection,
       description: source.description,
       durationMinutes: source.durationMinutes,
-      isPublished: false, // keep as draft so staff can customize questions before publishing
+      isPublished: false,
       allowRetake: source.allowRetake,
-      createdBy: req.admin._id,
-      createdByName: req.admin.name || "Professor",
+      createdBy: teacherId,
+      teacherId,
+      classId: targetClass ? targetClass._id : null,
+      createdByName: req.admin.name || "Teacher",
       questions: copyQuestions
         ? (source.questions || []).map((q) => ({
             questionText: q.questionText,
@@ -457,7 +531,7 @@ export const duplicateQuizToSection = async (req, res) => {
       targetType: "McqQuiz",
       details: {
         sourceQuizId: source._id,
-        sourceSection: source.targetSection,
+        targetClassId: cloned.classId,
         targetSection: cloned.targetSection,
         copiedQuestions: copyQuestions,
       },
@@ -476,13 +550,15 @@ export const duplicateQuizToSection = async (req, res) => {
 
 /**
  * DELETE /api/admin/mcq/quizzes/:id
- * Delete an MCQ quiz and its submissions.
  */
 export const deleteMcqQuiz = async (req, res) => {
   try {
-    const quiz = await McqQuiz.findByIdAndDelete(req.params.id);
+    const quiz = await McqQuiz.findOneAndDelete({
+      _id: req.params.id,
+      ...teacherOwnershipFilter(req.admin._id),
+    });
     if (!quiz) {
-      return res.status(404).json({ message: "MCQ quiz not found." });
+      return res.status(404).json({ message: "MCQ quiz not found or unauthorized." });
     }
 
     await McqSubmission.deleteMany({ quizId: quiz._id });
@@ -512,17 +588,39 @@ export const deleteMcqQuiz = async (req, res) => {
 
 /**
  * GET /api/admin/mcq/submissions
- * View student MCQ submissions filtered by section, subject, quizId, or search.
+ * View ONLY submissions belonging to the logged-in teacher's quizzes/classes.
  */
 export const getAdminSubmissions = async (req, res) => {
   try {
+    const teacherId = req.admin._id;
+    const classId = req.query.classId ? String(req.query.classId).trim() : "all";
     const semester = req.query.semester ? normalizeSemester(req.query.semester) : "";
     const section = req.query.section ? normalizeSection(req.query.section) : "";
     const subject = req.query.subject ? String(req.query.subject).trim() : "";
     const quizId = req.query.quizId ? String(req.query.quizId).trim() : "";
     const search = req.query.search ? String(req.query.search).trim() : "";
 
-    const query = {};
+    // Find all quizzes owned by this teacher first so we guarantee strict isolation
+    const teacherQuizFilter = [teacherOwnershipFilter(teacherId)];
+    if (classId && classId !== "all") {
+      teacherQuizFilter.push({ classId });
+    }
+    const teacherQuizzes = await McqQuiz.find(
+      teacherQuizFilter.length === 1 ? teacherQuizFilter[0] : { $and: teacherQuizFilter }
+    )
+      .select("_id")
+      .lean();
+    const allowedQuizIds = teacherQuizzes.map((q) => q._id);
+
+    if (allowedQuizIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        submissions: [],
+        summary: { totalSubmissions: 0, avgPercentage: 0 },
+      });
+    }
+
+    const query = { quizId: { $in: allowedQuizIds } };
     if (semester && semester !== "ALL_SEMESTERS" && semester !== "ALL") {
       query.semester = semester;
     }
@@ -533,6 +631,14 @@ export const getAdminSubmissions = async (req, res) => {
       query.subject = { $regex: `^${subject}$`, $options: "i" };
     }
     if (quizId && quizId !== "all") {
+      const requestedAllowed = allowedQuizIds.some((id) => String(id) === quizId);
+      if (!requestedAllowed) {
+        return res.status(200).json({
+          success: true,
+          submissions: [],
+          summary: { totalSubmissions: 0, avgPercentage: 0 },
+        });
+      }
       query.quizId = quizId;
     }
     if (search) {
@@ -573,32 +679,34 @@ export const getAdminSubmissions = async (req, res) => {
 
 /**
  * GET /api/admin/mcq/results-matrix
- * Consolidated Gradebook / Marksheet view:
- * Rows = students (Student Name, USN, Sem, Sec)
- * Columns = Quiz 1, Quiz 2, ... filtered by Semester, Section, Subject
+ * Teacher-isolated Consolidated Gradebook / Marksheet:
+ * ONLY lists students registered in the teacher's class(es) and ONLY the teacher's quizzes/marks.
  */
 export const getAdminResultsMatrix = async (req, res) => {
   try {
+    const teacherId = req.admin._id;
+    const classId = req.query.classId ? String(req.query.classId).trim() : "all";
     const semester = req.query.semester ? normalizeSemester(req.query.semester) : "ALL_SEMESTERS";
     const section = req.query.section ? normalizeSection(req.query.section) : "ALL_SECTIONS";
     const subject = req.query.subject ? String(req.query.subject).trim() : "";
     const search = req.query.search ? String(req.query.search).trim() : "";
 
-    const quizQuery = {};
+    const andClauses = [teacherOwnershipFilter(teacherId)];
+    if (classId && classId !== "all") {
+      andClauses.push({ classId });
+    }
     if (semester && semester !== "ALL_SEMESTERS" && semester !== "ALL") {
-      quizQuery.semester = { $in: [semester, "ALL"] };
+      andClauses.push({ semester: { $in: [semester, "ALL"] } });
     }
     if (section && section !== "ALL_SECTIONS" && section !== "ALL") {
-      quizQuery.targetSection = { $in: [section, "ALL"] };
+      andClauses.push({ targetSection: { $in: [section, "ALL"] } });
     }
     if (subject && subject !== "all") {
-      quizQuery.subject = { $regex: `^${subject}$`, $options: "i" };
+      andClauses.push({ subject: { $regex: `^${subject}$`, $options: "i" } });
     }
 
-    // Sort quizzes so Quiz 1, Quiz 2 appear in natural chronological/label order
-    const quizzes = await McqQuiz.find(quizQuery)
-      .sort({ createdAt: 1 })
-      .lean();
+    const quizQuery = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
+    const quizzes = await McqQuiz.find(quizQuery).sort({ createdAt: 1 }).lean();
 
     quizzes.sort((a, b) => {
       const la = (a.quizLabel || a.title || "").toLowerCase();
@@ -613,49 +721,46 @@ export const getAdminResultsMatrix = async (req, res) => {
       subject: q.subject,
       semester: q.semester || "5",
       targetSection: q.targetSection,
+      classId: q.classId,
       totalMarks: (q.questions || []).reduce((sum, item) => sum + (item.marks || 1), 0),
     }));
 
     const quizIds = quizzes.map((q) => q._id);
 
-    // Fetch submissions for the matching quizzes (and section if filtered)
     const subQuery = { quizId: { $in: quizIds } };
     if (section && section !== "ALL_SECTIONS" && section !== "ALL") {
       subQuery.section = section;
     }
 
-    const submissions =
-      quizIds.length > 0
-        ? await McqSubmission.find(subQuery).sort({ createdAt: -1 }).lean()
-        : [];
-
-    // Fetch registered students matching semester/section so even students who haven't attempted show up in marksheet
-    const studentQuery = { role: "user" };
+    const enrollmentQuery = { teacherId };
+    if (classId && classId !== "all") {
+      enrollmentQuery.classId = classId;
+    }
     if (semester && semester !== "ALL_SEMESTERS" && semester !== "ALL") {
-      studentQuery.semester = semester;
+      enrollmentQuery.semester = semester;
     }
     if (section && section !== "ALL_SECTIONS" && section !== "ALL") {
-      studentQuery.section = section;
+      enrollmentQuery.section = section;
     }
-    const students = await User.find(studentQuery)
-      .select("name email usn semester section")
-      .lean();
 
-    // Build student map keyed by userId
+    const [submissions, enrollments] = await Promise.all([
+      quizIds.length > 0 ? McqSubmission.find(subQuery).sort({ createdAt: -1 }).lean() : [],
+      ClassEnrollment.find(enrollmentQuery).lean(),
+    ]);
+
     const rowMap = new Map();
-    for (const st of students) {
-      rowMap.set(String(st._id), {
-        userId: String(st._id),
-        studentName: st.name,
-        email: st.email,
-        usn: st.usn || "",
-        semester: st.semester || "",
-        section: st.section || "",
+    for (const enr of enrollments) {
+      rowMap.set(String(enr.studentId), {
+        userId: String(enr.studentId),
+        studentName: enr.studentName,
+        email: enr.studentEmail,
+        usn: enr.studentUsn || "",
+        semester: enr.semester || "",
+        section: enr.section || "",
         scores: {},
       });
     }
 
-    // Attach latest submission per (userId, quizId); also include students who submitted even if profile moved
     for (const sub of submissions) {
       const uid = String(sub.userId);
       const qid = String(sub.quizId);
@@ -674,7 +779,6 @@ export const getAdminResultsMatrix = async (req, res) => {
 
       const row = rowMap.get(uid);
       if (!row.usn && sub.studentUsn) row.usn = sub.studentUsn;
-      // Keep latest submission (since sorted createdAt desc)
       if (!row.scores[qid]) {
         row.scores[qid] = {
           submissionId: sub._id,
@@ -722,7 +826,6 @@ export const getAdminResultsMatrix = async (req, res) => {
       );
     }
 
-    // Sort by USN ascending (if present), else by Student Name
     rows.sort((a, b) => {
       if (a.usn && b.usn) return a.usn.localeCompare(b.usn);
       if (a.usn && !b.usn) return -1;

@@ -46,12 +46,12 @@ export const loginAdmin = async (req, res) => {
       return res.status(401).json({ message: invalidCredentialsMsg });
     }
 
-    // Verify role is admin
-    if (user.role !== "admin") {
+    // Verify role is admin or teacher
+    if (!["admin", "teacher"].includes(user.role)) {
       attempt.count += 1;
       loginAttempts.set(attemptKey, attempt);
       return res.status(403).json({
-        message: "Access denied: This account does not possess administrator privileges.",
+        message: "Access denied: This account does not possess staff or administrator privileges.",
       });
     }
 
@@ -187,5 +187,77 @@ export const getAdminMe = async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: "Failed to fetch admin profile" });
+  }
+};
+
+/**
+ * Teacher Self-Registration
+ * POST /api/admin/auth/register-teacher
+ */
+export const registerTeacher = async (req, res) => {
+  try {
+    const name = String(req.body.name || "").trim();
+    const email = String(req.body.email || "").toLowerCase().trim();
+    const password = String(req.body.password || "");
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: "Name, email, and password are required." });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: "Password must be at least 6 characters long." });
+    }
+
+    const existing = await User.findOne({ email });
+    if (existing) {
+      return res.status(409).json({ message: "An account with this email already exists." });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    const teacher = await User.create({
+      name,
+      email,
+      password: hashedPassword,
+      role: "teacher",
+      status: "active",
+      lastLogin: new Date(),
+      lastActivity: new Date(),
+      loginCount: 1,
+    });
+
+    const token = await genToken(teacher._id);
+
+    await recordAuditLog({
+      adminId: teacher._id,
+      adminEmail: teacher.email,
+      action: "TEACHER_REGISTERED",
+      targetId: teacher._id,
+      targetType: "User",
+      details: { name: teacher.name, email: teacher.email },
+      req,
+    });
+
+    const isProduction = process.env.NODE_ENV === "production";
+    res.cookie("admin_token", token, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Teacher account created successfully!",
+      token,
+      admin: {
+        id: teacher._id,
+        name: teacher.name,
+        email: teacher.email,
+        role: teacher.role,
+        lastLogin: teacher.lastLogin,
+      },
+    });
+  } catch (error) {
+    console.error("[Teacher Register Error]:", error);
+    return res.status(500).json({ message: "Failed to register teacher: " + error.message });
   }
 };

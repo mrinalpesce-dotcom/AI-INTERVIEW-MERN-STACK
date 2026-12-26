@@ -16,7 +16,7 @@ const AdminProtectedRoute = () => {
     )
   }
 
-  if (!admin || admin.role !== 'admin') {
+  if (!admin || !['admin', 'teacher'].includes(admin.role)) {
     return <Navigate to="/admin/login" replace />
   }
 

@@ -1,8 +1,11 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import User from "../models/user.model.js";
 import McqQuiz from "../models/mcqQuiz.model.js";
 import McqSubmission from "../models/mcqSubmission.model.js";
+import Classroom from "../models/classroom.model.js";
+import ClassEnrollment from "../models/classEnrollment.model.js";
 import Activity from "../models/activity.model.js";
 
 const DEMO_QUIZZES = [
@@ -398,12 +401,89 @@ const seedDemoData = async () => {
     console.log("Connected to MongoDB.");
 
     const admin =
+      (await User.findOne({ email: "mrinal7850@gmail.com" })) ||
       (await User.findOne({ role: "admin" }).sort({ createdAt: 1 })) ||
       (await User.findOne());
 
     if (!admin) {
       console.error("No admin user found. Run `npm run seed:admin` first.");
       process.exit(1);
+    }
+
+    // 0. Ensure a dedicated demo Teacher account exists (isolated from admin's DevOps classes)
+    let demoTeacher = await User.findOne({ email: "teacher@interviewiq.ai" });
+    if (!demoTeacher) {
+      const hashedPassword = await bcrypt.hash("Teacher@2026", 12);
+      demoTeacher = await User.create({
+        name: "Prof. Karthik Bhat",
+        email: "teacher@interviewiq.ai",
+        password: hashedPassword,
+        role: "teacher",
+        status: "active",
+        lastActivity: new Date(),
+      });
+      console.log("Created demo teacher account: teacher@interviewiq.ai / Teacher@2026");
+    }
+
+    // 0b. Ensure Classrooms with Join Codes exist
+    const classSpecs = [
+      {
+        key: "DevOps_C",
+        name: "DevOps - 5th Sem Sec C",
+        subject: "DevOps",
+        semester: "5",
+        section: "C",
+        description: "5th Semester Section C DevOps Classroom",
+        joinCode: "DEV5C1",
+        owner: admin,
+      },
+      {
+        key: "DevOps_D",
+        name: "DevOps - 5th Sem Sec D",
+        subject: "DevOps",
+        semester: "5",
+        section: "D",
+        description: "5th Semester Section D DevOps Classroom",
+        joinCode: "DEV5D1",
+        owner: admin,
+      },
+      {
+        key: "Cloud_C",
+        name: "Cloud Computing - 5th Sem Sec C",
+        subject: "Cloud Computing",
+        semester: "5",
+        section: "C",
+        description: "Prof. Karthik Bhat's Cloud Computing Classroom (Teacher-isolated)",
+        joinCode: "CLD5C1",
+        owner: demoTeacher,
+      },
+    ];
+
+    const classrooms = {};
+    for (const spec of classSpecs) {
+      let cls = await Classroom.findOne({ joinCode: spec.joinCode });
+      if (!cls) {
+        cls = await Classroom.create({
+          name: spec.name,
+          subject: spec.subject,
+          semester: spec.semester,
+          section: spec.section,
+          description: spec.description,
+          joinCode: spec.joinCode,
+          isActive: true,
+          teacherId: spec.owner._id,
+          teacherName: spec.owner.name,
+          teacherEmail: spec.owner.email,
+        });
+        console.log(`Created Classroom: "${cls.name}" [Code: ${cls.joinCode}] (Owner: ${spec.owner.email})`);
+      } else if (String(cls.teacherId) !== String(spec.owner._id)) {
+        cls.teacherId = spec.owner._id;
+        cls.teacherName = spec.owner.name;
+        cls.teacherEmail = spec.owner.email;
+        await cls.save();
+        await ClassEnrollment.updateMany({ classId: cls._id }, { teacherId: spec.owner._id });
+      }
+      classrooms[spec.key] = cls;
     }
 
     // 1. Ensure demo students exist with semester, section, and USN
@@ -464,10 +544,50 @@ const seedDemoData = async () => {
       console.log(`Updated ${u.email} -> Sem ${u.semester} • Section ${u.section}`);
     }
 
-    // 2. Seed Demo Quizzes idempotently & backfill semester/quizLabel on existing ones
+    // Enroll demo students (and existing real students in matching sections) into classrooms
+    const enrollStudentInClass = async (student, cls) => {
+      if (!student || !cls) return;
+      const exists = await ClassEnrollment.findOne({
+        classId: cls._id,
+        studentId: student._id,
+      });
+      if (!exists) {
+        await ClassEnrollment.create({
+          classId: cls._id,
+          teacherId: cls.teacherId,
+          studentId: student._id,
+          studentName: student.name,
+          studentEmail: student.email,
+          studentUsn: student.usn || "",
+          semester: cls.semester,
+          section: cls.section,
+        });
+        console.log(`Enrolled ${student.name} -> ${cls.name} (${cls.joinCode})`);
+      }
+    };
+
+    await enrollStudentInClass(seededStudents[0], classrooms["DevOps_C"]);
+    await enrollStudentInClass(seededStudents[1], classrooms["DevOps_C"]);
+    await enrollStudentInClass(seededStudents[0], classrooms["Cloud_C"]);
+    await enrollStudentInClass(seededStudents[1], classrooms["Cloud_C"]);
+    await enrollStudentInClass(seededStudents[2], classrooms["DevOps_D"]);
+    await enrollStudentInClass(seededStudents[3], classrooms["DevOps_D"]);
+
+    // 2. Seed Demo Quizzes idempotently & link to Classrooms + Teachers
     const createdQuizzes = {};
     for (const qData of DEMO_QUIZZES) {
       const { key, ...quizFields } = qData;
+      const targetClass =
+        key.startsWith("DevOps_C")
+          ? classrooms["DevOps_C"]
+          : key.startsWith("DevOps_D")
+          ? classrooms["DevOps_D"]
+          : key.startsWith("Cloud_C")
+          ? classrooms["Cloud_C"]
+          : classrooms["DevOps_C"];
+
+      const owner = targetClass ? { _id: targetClass.teacherId, name: targetClass.teacherName } : admin;
+
       let quiz = await McqQuiz.findOne({
         title: quizFields.title,
         targetSection: quizFields.targetSection,
@@ -476,8 +596,10 @@ const seedDemoData = async () => {
       if (!quiz) {
         quiz = await McqQuiz.create({
           ...quizFields,
-          createdBy: admin._id,
-          createdByName: admin.name || "Prof. Staff",
+          createdBy: owner._id,
+          teacherId: owner._id,
+          classId: targetClass ? targetClass._id : null,
+          createdByName: owner.name || "Teacher",
         });
         console.log(
           `Created ${quiz.quizLabel}: "${quiz.title}" [Sem ${quiz.semester} | Sec ${quiz.targetSection} | ${quiz.subject}]`
@@ -492,20 +614,35 @@ const seedDemoData = async () => {
           quiz.quizLabel = quizFields.quizLabel;
           updated = true;
         }
+        if (!quiz.classId && targetClass) {
+          quiz.classId = targetClass._id;
+          updated = true;
+        }
+        if (!quiz.teacherId || String(quiz.teacherId) !== String(owner._id)) {
+          quiz.teacherId = owner._id;
+          quiz.createdBy = owner._id;
+          quiz.createdByName = owner.name;
+          updated = true;
+        }
         if (updated) await quiz.save();
       }
       createdQuizzes[key] = quiz;
     }
 
-    // Backfill semester & quizLabel on any older submissions
-    const allSubs = await McqSubmission.find({
-      $or: [{ semester: { $exists: false } }, { semester: "" }, { quizLabel: { $exists: false } }, { quizLabel: "" }],
-    });
+    // Backfill semester, quizLabel, classId, teacherId on any older submissions
+    const allSubs = await McqSubmission.find({});
     for (const sub of allSubs) {
-      const q = await McqQuiz.findById(sub.quizId).select("semester quizLabel").lean();
-      sub.semester = sub.semester || q?.semester || "5";
-      sub.quizLabel = sub.quizLabel || q?.quizLabel || "Quiz 1";
-      await sub.save();
+      const q = await McqQuiz.findById(sub.quizId).select("semester quizLabel classId teacherId createdBy").lean();
+      if (!q) continue;
+      let changed = false;
+      if (!sub.semester) { sub.semester = q.semester || "5"; changed = true; }
+      if (!sub.quizLabel) { sub.quizLabel = q.quizLabel || "Quiz 1"; changed = true; }
+      if (!sub.classId && q.classId) { sub.classId = q.classId; changed = true; }
+      if (!sub.teacherId || String(sub.teacherId) !== String(q.teacherId || q.createdBy)) {
+        sub.teacherId = q.teacherId || q.createdBy;
+        changed = true;
+      }
+      if (changed) await sub.save();
     }
 
     // 3. Seed realistic submissions for Quiz 1 & Quiz 2 so Marksheet Matrix shows Quiz 1 and Quiz 2 columns populated!
@@ -604,6 +741,8 @@ const seedDemoData = async () => {
 
       const sub = await McqSubmission.create({
         quizId: spec.quiz._id,
+        classId: spec.quiz.classId || null,
+        teacherId: spec.quiz.teacherId || spec.quiz.createdBy || null,
         userId: spec.student._id,
         studentName: spec.student.name,
         studentEmail: spec.student.email,

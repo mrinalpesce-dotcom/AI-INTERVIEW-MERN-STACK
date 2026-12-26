@@ -8,6 +8,7 @@ import ReportPage from './assets/pages/ReportPage.jsx'
 import TimerPage from './assets/components/TimerPage.jsx'
 import Pricing from './assets/pages/Pricing.jsx'
 import AssessmentsPage from './assets/pages/AssessmentsPage.jsx'
+import JoinClassPage from './assets/pages/JoinClassPage.jsx'
 import { useDispatch } from 'react-redux'
 import { setUserData } from './redux/user.Slice.js'
 import axios from 'axios'
@@ -24,6 +25,21 @@ import AdminActivities from './admin/AdminActivities.jsx'
 import AdminAnalytics from './admin/AdminAnalytics.jsx'
 import AdminAuditLogs from './admin/AdminAuditLogs.jsx'
 import AdminMcqManager from './admin/AdminMcqManager.jsx'
+import AdminClasses from './admin/AdminClasses.jsx'
+import { useAdmin } from './admin/AdminContext.jsx'
+import { Navigate } from 'react-router-dom'
+
+const AdminRoleHome = () => {
+  const { admin } = useAdmin()
+  if (admin?.role === 'teacher') return <Navigate to='/admin/classes' replace />
+  return <AdminOverview />
+}
+
+const SuperAdminOnly = ({ children }) => {
+  const { admin } = useAdmin()
+  if (admin?.role !== 'admin') return <Navigate to='/admin/classes' replace />
+  return children
+}
 
 const isLocalhost =
   typeof window !== 'undefined' &&
@@ -71,21 +87,24 @@ function App() {
         <Route path='/timer' element={<TimerPage />} />
         <Route path='/pricing' element={<Pricing />} />
         <Route path='/assessments' element={<AssessmentsPage />} />
+        <Route path='/join-class' element={<JoinClassPage />} />
+        <Route path='/join-class/:code' element={<JoinClassPage />} />
 
         {/* Dedicated Admin Login */}
         <Route path='/admin/login' element={<AdminLogin />} />
 
-        {/* Protected Admin Routes */}
+        {/* Protected Admin & Teacher Routes */}
         <Route path='/admin' element={<AdminProtectedRoute />}>
           <Route element={<AdminLayout />}>
-            <Route index element={<AdminOverview />} />
-            <Route path='overview' element={<AdminOverview />} />
+            <Route index element={<AdminRoleHome />} />
+            <Route path='overview' element={<SuperAdminOnly><AdminOverview /></SuperAdminOnly>} />
+            <Route path='classes' element={<AdminClasses />} />
             <Route path='mcq' element={<AdminMcqManager />} />
-            <Route path='customers' element={<AdminCustomers />} />
-            <Route path='customers/:id' element={<AdminCustomerDetail />} />
-            <Route path='activities' element={<AdminActivities />} />
-            <Route path='analytics' element={<AdminAnalytics />} />
-            <Route path='audit-logs' element={<AdminAuditLogs />} />
+            <Route path='customers' element={<SuperAdminOnly><AdminCustomers /></SuperAdminOnly>} />
+            <Route path='customers/:id' element={<SuperAdminOnly><AdminCustomerDetail /></SuperAdminOnly>} />
+            <Route path='activities' element={<SuperAdminOnly><AdminActivities /></SuperAdminOnly>} />
+            <Route path='analytics' element={<SuperAdminOnly><AdminAnalytics /></SuperAdminOnly>} />
+            <Route path='audit-logs' element={<SuperAdminOnly><AdminAuditLogs /></SuperAdminOnly>} />
           </Route>
         </Route>
       </Routes>

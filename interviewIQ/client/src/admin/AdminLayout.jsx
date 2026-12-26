@@ -14,11 +14,18 @@ import {
   BsRobot,
   BsCircleFill,
   BsMortarboardFill,
+  BsCollectionFill,
 } from 'react-icons/bs'
 
-const NAV_LINKS = [
+const TEACHER_LINKS = [
+  { name: 'My Classes & QR', path: '/admin/classes', icon: BsCollectionFill },
+  { name: 'Class MCQs & Results', path: '/admin/mcq', icon: BsMortarboardFill },
+]
+
+const ADMIN_ONLY_LINKS = [
   { name: 'Overview', path: '/admin', exact: true, icon: BsGrid1X2Fill },
-  { name: 'Class MCQs', path: '/admin/mcq', icon: BsMortarboardFill },
+  { name: 'My Classes & QR', path: '/admin/classes', icon: BsCollectionFill },
+  { name: 'Class MCQs & Results', path: '/admin/mcq', icon: BsMortarboardFill },
   { name: 'Customers', path: '/admin/customers', icon: BsPeopleFill },
   { name: 'Activity Timeline', path: '/admin/activities', icon: BsClockHistory },
   { name: 'Analytics', path: '/admin/analytics', icon: BsBarChartFill },
@@ -36,15 +43,19 @@ const AdminLayout = () => {
     navigate('/admin/login')
   }
 
+  const isTeacher = admin?.role === 'teacher'
+  const navLinks = isTeacher ? TEACHER_LINKS : ADMIN_ONLY_LINKS
+
   const getPageTitle = () => {
     if (location.pathname === '/admin' || location.pathname === '/admin/overview') return 'Dashboard Overview'
-    if (location.pathname === '/admin/mcq') return 'Staff Class MCQ Manager'
+    if (location.pathname === '/admin/classes') return 'My Classes & QR Join Codes'
+    if (location.pathname === '/admin/mcq') return 'Class MCQs & Marks Console'
     if (location.pathname.startsWith('/admin/customers/')) return 'Customer Profile & Activity'
     if (location.pathname === '/admin/customers') return 'Customer Management'
     if (location.pathname === '/admin/activities') return 'Customer Activity Timeline'
     if (location.pathname === '/admin/analytics') return 'Activity & Usage Analytics'
     if (location.pathname === '/admin/audit-logs') return 'Administrator Audit Trail'
-    return 'Admin Console'
+    return isTeacher ? 'Teacher Console' : 'Admin Console'
   }
 
   return (
@@ -76,7 +87,7 @@ const AdminLayout = () => {
                 </h1>
                 <div className="flex items-center gap-1.5 mt-1">
                   <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 font-semibold">
-                    Admin Console
+                    {isTeacher ? 'Teacher Portal' : 'Admin Console'}
                   </span>
                 </div>
               </div>
@@ -94,7 +105,7 @@ const AdminLayout = () => {
             <p className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Management
             </p>
-            {NAV_LINKS.map((item) => {
+            {navLinks.map((item) => {
               const Icon = item.icon
               const active = item.exact
                 ? location.pathname === '/admin' || location.pathname === '/admin/overview'
@@ -178,7 +189,10 @@ const AdminLayout = () => {
             </div>
 
             <div className="text-xs text-slate-400 font-medium">
-              Role: <span className="text-indigo-400 font-semibold uppercase">Administrator</span>
+              Role:{' '}
+              <span className={`font-semibold uppercase ${isTeacher ? 'text-emerald-400' : 'text-indigo-400'}`}>
+                {isTeacher ? 'Teacher' : 'Administrator'}
+              </span>
             </div>
           </div>
         </header>

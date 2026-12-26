@@ -1,5 +1,5 @@
 import express from "express";
-import isAdmin from "../middlewares/isAdmin.js";
+import isAdmin, { requireSuperAdmin } from "../middlewares/isAdmin.js";
 import {
   getDashboardOverview,
   getCustomers,
@@ -24,24 +24,41 @@ import {
   getAdminSubmissions,
   getAdminResultsMatrix,
 } from "../controllers/mcq.admin.controller.js";
+import {
+  getTeacherClasses,
+  getTeacherClassById,
+  createTeacherClass,
+  updateTeacherClass,
+  deleteTeacherClass,
+  removeStudentFromClass,
+} from "../controllers/classroom.admin.controller.js";
 
 const adminRouter = express.Router();
 
-// Apply role-based authentication check to ALL admin management routes
+// Apply staff/admin authentication check to ALL routes under /api/admin
 adminRouter.use(isAdmin);
 
-adminRouter.get("/dashboard", getDashboardOverview);
-adminRouter.get("/customers", getCustomers);
-adminRouter.get("/customers/:id", getCustomerById);
-adminRouter.patch("/customers/:id/status", updateCustomerStatus);
-adminRouter.patch("/customers/:id/credits", adjustCustomerCredits);
-adminRouter.patch("/customers/:id/section", updateCustomerSection);
-adminRouter.get("/customers/:id/activities", getCustomerActivities);
-adminRouter.get("/activities", getGlobalActivities);
-adminRouter.get("/analytics", getAnalytics);
-adminRouter.get("/audit-logs", getAuditLogs);
+// Global Platform Admin Routes (restricted to super-admin role)
+adminRouter.get("/dashboard", requireSuperAdmin, getDashboardOverview);
+adminRouter.get("/customers", requireSuperAdmin, getCustomers);
+adminRouter.get("/customers/:id", requireSuperAdmin, getCustomerById);
+adminRouter.patch("/customers/:id/status", requireSuperAdmin, updateCustomerStatus);
+adminRouter.patch("/customers/:id/credits", requireSuperAdmin, adjustCustomerCredits);
+adminRouter.patch("/customers/:id/section", requireSuperAdmin, updateCustomerSection);
+adminRouter.get("/customers/:id/activities", requireSuperAdmin, getCustomerActivities);
+adminRouter.get("/activities", requireSuperAdmin, getGlobalActivities);
+adminRouter.get("/analytics", requireSuperAdmin, getAnalytics);
+adminRouter.get("/audit-logs", requireSuperAdmin, getAuditLogs);
 
-// Staff MCQ & Class Assessment routes
+// Teacher Classrooms & QR Join Code Management (strictly scoped to req.admin._id)
+adminRouter.get("/classes", getTeacherClasses);
+adminRouter.get("/classes/:id", getTeacherClassById);
+adminRouter.post("/classes", createTeacherClass);
+adminRouter.patch("/classes/:id", updateTeacherClass);
+adminRouter.delete("/classes/:id", deleteTeacherClass);
+adminRouter.delete("/classes/:id/students/:studentId", removeStudentFromClass);
+
+// Staff MCQ & Class Assessment routes (strictly scoped to req.admin._id)
 adminRouter.get("/mcq/quizzes", getAdminQuizzes);
 adminRouter.get("/mcq/quizzes/:id", getAdminQuizById);
 adminRouter.post("/mcq/quizzes", createMcqQuiz);

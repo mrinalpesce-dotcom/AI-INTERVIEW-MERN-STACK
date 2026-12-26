@@ -30,6 +30,18 @@ const mcqSubmissionSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    classId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Classroom",
+      default: null,
+      index: true,
+    },
+    teacherId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+      index: true,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -112,6 +124,7 @@ const mcqSubmissionSchema = new mongoose.Schema(
 );
 
 mcqSubmissionSchema.index({ quizId: 1, userId: 1, createdAt: -1 });
+mcqSubmissionSchema.index({ teacherId: 1, classId: 1, createdAt: -1 });
 mcqSubmissionSchema.index({ semester: 1, section: 1, subject: 1, createdAt: -1 });
 
 const McqSubmission = mongoose.model("McqSubmission", mcqSubmissionSchema);

@@ -43,11 +43,11 @@ const isAdmin = async (req, res, next) => {
       });
     }
 
-    // Role-based access control check on the server
-    if (user.role !== "admin") {
+    // Role-based access control check on the server (admin & teacher can access staff console)
+    if (!["admin", "teacher"].includes(user.role)) {
       return res.status(403).json({
         message:
-          "Access denied: You do not have administrator permissions to access this resource.",
+          "Access denied: You do not have staff or administrator permissions to access this resource.",
       });
     }
 
@@ -67,6 +67,15 @@ const isAdmin = async (req, res, next) => {
       message: "Admin authentication failed: " + error.message,
     });
   }
+};
+
+export const requireSuperAdmin = (req, res, next) => {
+  if (!req.admin || req.admin.role !== "admin") {
+    return res.status(403).json({
+      message: "Access denied: Global administrator privileges required.",
+    });
+  }
+  next();
 };
 
 export default isAdmin;

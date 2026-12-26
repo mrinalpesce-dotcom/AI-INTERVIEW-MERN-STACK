@@ -186,11 +186,11 @@ function Auth({ isModel = false, onClose }) {
         >
           <div className="text-center mb-4">
             <span className="inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-indigo-100 text-indigo-700 rounded-full mb-1">
-              Authorized Personnel Only
+              Teachers & Administrators
             </span>
-            <h3 className="text-lg font-bold text-gray-900">Admin Console Login</h3>
+            <h3 className="text-lg font-bold text-gray-900">Staff / Admin Console</h3>
             <p className="text-xs text-gray-500">
-              Access customer activity, usage analytics, and governance
+              Manage your classes, QR join codes, MCQs, and class marks
             </p>
           </div>
 
@@ -268,10 +268,23 @@ function Auth({ isModel = false, onClose }) {
               ) : (
                 <>
                   <BsShieldLockFill size={14} className="text-indigo-400" />
-                  <span>Login to Admin Dashboard</span>
+                  <span>Login to Staff / Admin Console</span>
                 </>
               )}
             </motion.button>
+
+            <div className="text-center pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (onClose) onClose()
+                  navigate('/admin/login')
+                }}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
+              >
+                New Teacher? Register a Teacher Account →
+              </button>
+            </div>
           </form>
         </motion.div>
       )}

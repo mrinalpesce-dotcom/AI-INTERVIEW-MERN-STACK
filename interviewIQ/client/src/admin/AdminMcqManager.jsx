@@ -57,10 +57,10 @@ const createEmptyQuizForm = () => ({
   questions: [createEmptyQuestion()],
 })
 
-const AdminMcqManager = () => {
+const AdminMcqManager = ({ embeddedClass = null, forcedTab = null, onDataChanged = null }) => {
   const [searchParams] = useSearchParams()
-  const initialClassId = searchParams.get('classId') || 'all'
-  const initialTab = searchParams.get('tab') === 'results' ? 'results' : 'quizzes'
+  const initialClassId = embeddedClass?._id || searchParams.get('classId') || 'all'
+  const initialTab = forcedTab || (searchParams.get('tab') === 'results' ? 'results' : 'quizzes')
 
   const [activeTab, setActiveTab] = useState(initialTab) // 'quizzes' | 'results'
   const [resultViewMode, setResultViewMode] = useState('matrix') // 'matrix' | 'logs'
@@ -87,6 +87,21 @@ const AdminMcqManager = () => {
   const [subjectFilter, setSubjectFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    if (embeddedClass?._id) {
+      setClassFilter(embeddedClass._id)
+      setSemesterFilter('ALL_SEMESTERS')
+      setSectionFilter('ALL_SECTIONS')
+      setSubjectFilter('all')
+    }
+  }, [embeddedClass?._id])
+
+  useEffect(() => {
+    if (forcedTab) {
+      setActiveTab(forcedTab)
+    }
+  }, [forcedTab])
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -216,9 +231,13 @@ const AdminMcqManager = () => {
   const openCreateModal = (presetSection = 'C', presetLabel = 'Quiz 1') => {
     setEditingQuizId(null)
     const selectedCls =
-      classFilter !== 'all'
+      embeddedClass ||
+      (classFilter !== 'all'
         ? teacherClasses.find((c) => String(c._id) === String(classFilter))
-        : teacherClasses[0] || null
+        : teacherClasses[0] || null)
+
+    const suggestedNum = quizzes.length + 1
+    const autoLabel = embeddedClass ? `Quiz ${suggestedNum}` : presetLabel
 
     setForm({
       ...createEmptyQuizForm(),
@@ -226,7 +245,7 @@ const AdminMcqManager = () => {
       semester: selectedCls ? selectedCls.semester : semesterFilter === 'ALL_SEMESTERS' ? '5' : semesterFilter,
       targetSection: selectedCls ? selectedCls.section : presetSection === 'ALL_SECTIONS' ? 'C' : presetSection,
       subject: selectedCls ? selectedCls.subject : subjectFilter === 'all' ? 'DevOps' : subjectFilter,
-      quizLabel: presetLabel,
+      quizLabel: autoLabel,
     })
     setEditorOpen(true)
   }
@@ -361,6 +380,7 @@ const AdminMcqManager = () => {
           showToast('success', res.data.message || 'Quiz updated successfully')
           setEditorOpen(false)
           fetchQuizzes()
+          onDataChanged?.()
         }
       } else {
         const res = await adminApi.post('/mcq/quizzes', payload)
@@ -368,6 +388,7 @@ const AdminMcqManager = () => {
           showToast('success', res.data.message || 'Quiz created successfully')
           setEditorOpen(false)
           fetchQuizzes()
+          onDataChanged?.()
         }
       }
     } catch (err) {
@@ -403,6 +424,7 @@ const AdminMcqManager = () => {
       if (res.data.success) {
         showToast('success', res.data.message)
         fetchQuizzes()
+        onDataChanged?.()
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to delete quiz')
@@ -433,6 +455,7 @@ const AdminMcqManager = () => {
           copyQuestions: false,
         })
         fetchQuizzes()
+        onDataChanged?.()
       }
     } catch (err) {
       showToast('error', err.response?.data?.message || 'Failed to duplicate quiz')
@@ -498,34 +521,36 @@ const AdminMcqManager = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2.5">
-            <BsMortarboardFill className="text-indigo-400" /> Staff Categorized MCQ & Results Console
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Organize quizzes by <strong className="text-slate-200">Semester</strong>,{' '}
-            <strong className="text-slate-200">Section</strong>, and{' '}
-            <strong className="text-slate-200">Subject</strong> — create Quiz 1 / Quiz 2 and view the consolidated Student Marksheet.
-          </p>
-        </div>
+      {/* Header (hidden when embedded inside a Class Workspace) */}
+      {!embeddedClass && (
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2.5">
+              <BsMortarboardFill className="text-indigo-400" /> Staff Categorized MCQ & Results Console
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Organize quizzes by <strong className="text-slate-200">Semester</strong>,{' '}
+              <strong className="text-slate-200">Section</strong>, and{' '}
+              <strong className="text-slate-200">Subject</strong> — create Quiz 1 / Quiz 2 and view the consolidated Student Marksheet.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => openCreateModal('C', 'Quiz 1')}
-            className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition cursor-pointer"
-          >
-            <BsPlusLg size={13} /> Create Quiz
-          </button>
-          <button
-            onClick={() => (activeTab === 'quizzes' ? fetchQuizzes() : fetchResultsData())}
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-2 border border-slate-700 transition cursor-pointer"
-          >
-            <BsArrowRepeat size={14} /> Refresh
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => openCreateModal('C', 'Quiz 1')}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+            >
+              <BsPlusLg size={13} /> Create Quiz
+            </button>
+            <button
+              onClick={() => (activeTab === 'quizzes' ? fetchQuizzes() : fetchResultsData())}
+              className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-2 border border-slate-700 transition cursor-pointer"
+            >
+              <BsArrowRepeat size={14} /> Refresh
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Toast */}
       {toast && (
@@ -543,30 +568,49 @@ const AdminMcqManager = () => {
         </div>
       )}
 
-      {/* Primary Action Tabs: To Create Quiz | View Result */}
+      {/* Primary Action Tabs (or Compact Toolbar when embedded in a Class Workspace) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 w-fit">
-          <button
-            onClick={() => setActiveTab('quizzes')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'quizzes'
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BsListCheck size={15} /> Create & Manage Quizzes ({quizzes.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('results')}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
-              activeTab === 'results'
-                ? 'bg-indigo-600 text-white shadow'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BsTrophy size={14} /> View Results (Marksheet)
-          </button>
-        </div>
+        {!embeddedClass ? (
+          <div className="flex items-center gap-2 bg-slate-900 p-1.5 rounded-2xl border border-slate-800 w-fit">
+            <button
+              onClick={() => setActiveTab('quizzes')}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+                activeTab === 'quizzes'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BsListCheck size={15} /> Create & Manage Quizzes ({quizzes.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('results')}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+                activeTab === 'results'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BsTrophy size={14} /> View Results (Marksheet)
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {activeTab === 'quizzes' && (
+              <button
+                onClick={() => openCreateModal(embeddedClass.section, `Quiz ${quizzes.length + 1}`)}
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/25 transition cursor-pointer"
+              >
+                <BsPlusLg size={13} /> Create Quiz for {embeddedClass.name}
+              </button>
+            )}
+            <button
+              onClick={() => (activeTab === 'quizzes' ? fetchQuizzes() : fetchResultsData())}
+              className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center gap-2 border border-slate-700 transition cursor-pointer"
+            >
+              <BsArrowRepeat size={14} /> Refresh
+            </button>
+          </div>
+        )}
 
         {activeTab === 'results' && (
           <div className="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
@@ -594,32 +638,34 @@ const AdminMcqManager = () => {
         )}
       </div>
 
-      {/* Categorization Bar: Semester -> Section -> Subject */}
+      {/* Categorization Bar */}
       <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-            <BsFilter size={13} className="text-indigo-400" /> Categorization Filter (My Class • Semester • Section • Subject)
-          </span>
-          {(classFilter !== 'all' ||
-            semesterFilter !== 'ALL_SEMESTERS' ||
-            sectionFilter !== 'ALL_SECTIONS' ||
-            subjectFilter !== 'all' ||
-            search) && (
-            <button
-              onClick={() => {
-                setClassFilter('all')
-                setSemesterFilter('ALL_SEMESTERS')
-                setSectionFilter('ALL_SECTIONS')
-                setSubjectFilter('all')
-                setStatusFilter('all')
-                setSearch('')
-              }}
-              className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
-            >
-              Reset All Filters
-            </button>
-          )}
-        </div>
+        {!embeddedClass && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <BsFilter size={13} className="text-indigo-400" /> Categorization Filter (My Class • Semester • Section • Subject)
+            </span>
+            {(classFilter !== 'all' ||
+              semesterFilter !== 'ALL_SEMESTERS' ||
+              sectionFilter !== 'ALL_SECTIONS' ||
+              subjectFilter !== 'all' ||
+              search) && (
+              <button
+                onClick={() => {
+                  setClassFilter('all')
+                  setSemesterFilter('ALL_SEMESTERS')
+                  setSectionFilter('ALL_SECTIONS')
+                  setSubjectFilter('all')
+                  setStatusFilter('all')
+                  setSearch('')
+                }}
+                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
+              >
+                Reset All Filters
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
           <form onSubmit={handleSearchSubmit} className="relative flex-1">
@@ -630,7 +676,7 @@ const AdminMcqManager = () => {
               onChange={(e) => setSearch(e.target.value)}
               placeholder={
                 activeTab === 'quizzes'
-                  ? 'Search by quiz title, Quiz 1/2, subject, or section...'
+                  ? 'Search by quiz title or Quiz 1/2...'
                   : 'Search by student name, USN, or email...'
               }
               className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -638,73 +684,77 @@ const AdminMcqManager = () => {
           </form>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* My Class Filter */}
-            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <span className="text-slate-400">My Class:</span>
-              <select
-                value={classFilter}
-                onChange={(e) => setClassFilter(e.target.value)}
-                className="bg-transparent text-indigo-300 focus:outline-none font-semibold cursor-pointer max-w-[200px]"
-              >
-                <option value="all" className="bg-slate-900">All My Classes</option>
-                {teacherClasses.map((cls) => (
-                  <option key={cls._id} value={cls._id} className="bg-slate-900">
-                    {cls.name} ({cls.joinCode})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!embeddedClass && (
+              <>
+                {/* My Class Filter */}
+                <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                  <span className="text-slate-400">My Class:</span>
+                  <select
+                    value={classFilter}
+                    onChange={(e) => setClassFilter(e.target.value)}
+                    className="bg-transparent text-indigo-300 focus:outline-none font-semibold cursor-pointer max-w-[200px]"
+                  >
+                    <option value="all" className="bg-slate-900">All My Classes</option>
+                    {teacherClasses.map((cls) => (
+                      <option key={cls._id} value={cls._id} className="bg-slate-900">
+                        {cls.name} ({cls.joinCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Semester Filter */}
-            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <span className="text-slate-400">Sem:</span>
-              <select
-                value={semesterFilter}
-                onChange={(e) => setSemesterFilter(e.target.value)}
-                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-              >
-                <option value="ALL_SEMESTERS" className="bg-slate-900">All Semesters</option>
-                {semesterOptions.map((sem) => (
-                  <option key={sem} value={sem} className="bg-slate-900">
-                    {sem === 'ALL' ? 'All Sem' : `Sem ${sem}`}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Semester Filter */}
+                <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                  <span className="text-slate-400">Sem:</span>
+                  <select
+                    value={semesterFilter}
+                    onChange={(e) => setSemesterFilter(e.target.value)}
+                    className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+                  >
+                    <option value="ALL_SEMESTERS" className="bg-slate-900">All Semesters</option>
+                    {semesterOptions.map((sem) => (
+                      <option key={sem} value={sem} className="bg-slate-900">
+                        {sem === 'ALL' ? 'All Sem' : `Sem ${sem}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Section Filter */}
-            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <span className="text-slate-400">Sec:</span>
-              <select
-                value={sectionFilter}
-                onChange={(e) => setSectionFilter(e.target.value)}
-                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-              >
-                <option value="ALL_SECTIONS" className="bg-slate-900">All Sections</option>
-                {sectionOptions.map((sec) => (
-                  <option key={sec} value={sec} className="bg-slate-900">
-                    {sec === 'ALL' ? 'ALL (Common)' : `Section ${sec}`}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Section Filter */}
+                <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                  <span className="text-slate-400">Sec:</span>
+                  <select
+                    value={sectionFilter}
+                    onChange={(e) => setSectionFilter(e.target.value)}
+                    className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+                  >
+                    <option value="ALL_SECTIONS" className="bg-slate-900">All Sections</option>
+                    {sectionOptions.map((sec) => (
+                      <option key={sec} value={sec} className="bg-slate-900">
+                        {sec === 'ALL' ? 'ALL (Common)' : `Section ${sec}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Subject Filter */}
-            <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <span className="text-slate-400">Subj:</span>
-              <select
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-                className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
-              >
-                <option value="all" className="bg-slate-900">All Subjects</option>
-                {subjectOptions.map((subj) => (
-                  <option key={subj} value={subj} className="bg-slate-900">
-                    {subj}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Subject Filter */}
+                <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                  <span className="text-slate-400">Subj:</span>
+                  <select
+                    value={subjectFilter}
+                    onChange={(e) => setSubjectFilter(e.target.value)}
+                    className="bg-transparent text-slate-200 focus:outline-none font-semibold cursor-pointer"
+                  >
+                    <option value="all" className="bg-slate-900">All Subjects</option>
+                    {subjectOptions.map((subj) => (
+                      <option key={subj} value={subj} className="bg-slate-900">
+                        {subj}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             {activeTab === 'quizzes' ? (
               <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs">

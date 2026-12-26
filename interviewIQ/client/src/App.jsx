@@ -24,7 +24,6 @@ import AdminCustomerDetail from './admin/AdminCustomerDetail.jsx'
 import AdminActivities from './admin/AdminActivities.jsx'
 import AdminAnalytics from './admin/AdminAnalytics.jsx'
 import AdminAuditLogs from './admin/AdminAuditLogs.jsx'
-import AdminMcqManager from './admin/AdminMcqManager.jsx'
 import AdminClasses from './admin/AdminClasses.jsx'
 import { useAdmin } from './admin/AdminContext.jsx'
 import { Navigate } from 'react-router-dom'
@@ -99,7 +98,7 @@ function App() {
             <Route index element={<AdminRoleHome />} />
             <Route path='overview' element={<SuperAdminOnly><AdminOverview /></SuperAdminOnly>} />
             <Route path='classes' element={<AdminClasses />} />
-            <Route path='mcq' element={<AdminMcqManager />} />
+            <Route path='mcq' element={<Navigate to='/admin/classes' replace />} />
             <Route path='customers' element={<SuperAdminOnly><AdminCustomers /></SuperAdminOnly>} />
             <Route path='customers/:id' element={<SuperAdminOnly><AdminCustomerDetail /></SuperAdminOnly>} />
             <Route path='activities' element={<SuperAdminOnly><AdminActivities /></SuperAdminOnly>} />
